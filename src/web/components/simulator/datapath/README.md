@@ -41,7 +41,9 @@ Fields that make a drawing *live* beyond stages/values (all optional):
 
 They are computed from the same pure pipeline model as the Cycles view
 (`src/core/trace/pipelineModel.mts`) over the executed-instruction history, using the
-configuration shared through `pipelineConfigStore.mts` — no engine changes.
+configuration shared through `pipelineConfigStore.mts` and the same presets and
+effective-configuration rule (`src/core/trace/pipelinePresets.mts`: missing knobs take
+the textbook defaults, the delay slot applies only on MIPS) — no engine changes.
 
 ## Where it lives
 
