@@ -12,6 +12,7 @@ import {
     type PipeInstr,
     type PipelineConfig,
 } from "@/core/trace/pipelineModel.mts";
+import type { DatapathTrace } from "@/core/trace/datapathTrace.mts";
 
 const cfg = (over: Partial<PipelineConfig> = {}): PipelineConfig => ({
     ...DEFAULT_PIPELINE_CONFIG,
@@ -358,5 +359,199 @@ describe("buildPipeInstr — link register of jal/jalr", () => {
         expect(schedulePipeline(pair(), cfg({ branchStage: "ID" })).forwards.some(f => f.reg === "x1")).toBe(true);
         _i = 0;
         expect(schedulePipeline(pair(), cfg({ branchStage: "EX" })).forwards.some(f => f.reg === "x1")).toBe(false);
+    });
+});
+
+const nStall = (row: { cells: { stalled: boolean }[] }) => row.cells.filter(c => c.stalled).length;
+const cycleOf = (row: { cells: { stage: string; cycle: number }[] }, stage: string) => row.cells.find(c => c.stage === stage)?.cycle;
+
+/**
+ * P&H COD RISC-V ed. §4.8 "Reducing the Delay of Branches": with the comparator in ID a branch
+ * needs its operands one stage earlier than an EX consumer — "if an ALU instruction immediately
+ * preceding a branch produces one of the operands for the comparison, a stall will be required …
+ * if a load is immediately followed by a conditional branch that is on the load result, two
+ * stall cycles will be needed". (Found by the 2026-10-29 pipeline audit, finding P1.)
+ */
+describe("branch resolved in ID reads its operands in ID (P&H COD §4.8)", () => {
+    const ID = () => cfg({ branchStage: "ID", forwarding: true });
+    const addiX5 = () => I({ asm: "addi x5, x5, -1", mnemonic: "addi", reads: ["x5"], writes: ["x5"] });
+    const lwX5 = () => I({ asm: "lw x5, 0(x9)", mnemonic: "lw", isLoad: true, reads: ["x9"], writes: ["x5"] });
+    const bneX5 = (taken: boolean) => I({ asm: "bne x5, x0, L", mnemonic: "bne", isBranch: true, branchTaken: taken, reads: ["x5"] });
+    const next = () => I({ asm: "addi x6, x0, 1", mnemonic: "addi", writes: ["x6"] });
+
+    it("ALU op immediately before a dependent taken branch → one stall; target fetched in cycle 5", () => {
+        _i = 0;
+        const s = schedulePipeline([addiX5(), bneX5(true), next()], ID());
+        expect(nStall(s.rows[1])).toBe(1);
+        expect(cycleOf(s.rows[1], "EX")).toBe(5);
+        expect(s.rows[2].firstCycle).toBe(5);
+        expect(s.stats.cycles).toBe(9);
+        expect(s.stats.rawStalls).toBe(1);
+        expect(s.stats.branchTakenStalls).toBe(1);
+    });
+
+    it("the same dependency with the branch NOT taken still costs one stall", () => {
+        _i = 0;
+        const s = schedulePipeline([addiX5(), bneX5(false), next()], ID());
+        expect(nStall(s.rows[1])).toBe(1);
+        expect(cycleOf(s.rows[2], "ID")).toBe(5);
+        expect(s.stats.cycles).toBe(8);
+    });
+
+    it("load immediately before a dependent branch → two stalls; target fetched in cycle 6", () => {
+        _i = 0;
+        const s = schedulePipeline([lwX5(), bneX5(true), next()], ID());
+        expect(nStall(s.rows[1])).toBe(2);
+        expect(s.rows[2].firstCycle).toBe(6);
+        expect(s.stats.cycles).toBe(10);
+    });
+
+    it("load, one independent instruction, then a dependent branch → one stall", () => {
+        _i = 0;
+        const s = schedulePipeline([lwX5(), I({ asm: "addi x7, x0, 1", mnemonic: "addi", writes: ["x7"] }), bneX5(true), next()], ID());
+        expect(nStall(s.rows[2])).toBe(1);
+        expect(s.rows[3].firstCycle).toBe(6);
+        expect(s.stats.cycles).toBe(10);
+    });
+
+    it("jalr whose target register comes from the previous ALU op → one stall", () => {
+        _i = 0;
+        const s = schedulePipeline(
+            [
+                I({ asm: "addi x1, x0, 100", mnemonic: "addi", writes: ["x1"] }),
+                I({ asm: "jalr x0, 0(x1)", mnemonic: "jalr", isBranch: true, branchTaken: true, reads: ["x1"] }),
+                next(),
+            ],
+            ID(),
+        );
+        expect(nStall(s.rows[1])).toBe(1);
+        expect(s.rows[2].firstCycle).toBe(5);
+    });
+
+    it("the stall cell names the awaited register and the cycle its value becomes available", () => {
+        _i = 0;
+        const s = schedulePipeline([addiX5(), bneX5(true), next()], ID());
+        const stall = s.rows[1].cells.find(c => c.stalled);
+        expect(stall?.stallKind).toBe("RAW");
+        expect(stall?.waitFor).toBe("x5");
+        expect(stall?.readyCycle).toBe(4); // addi leaves EX in cycle 3 → forwarded to the ID comparator in cycle 4
+    });
+
+    it("a branch whose operand is already in the register file is not delayed", () => {
+        _i = 0;
+        const s = schedulePipeline(
+            [addiX5(), I({ writes: ["x7"] }), I({ writes: ["x8"] }), I({ writes: ["x9"] }), bneX5(true), next()],
+            ID(),
+        );
+        expect(nStall(s.rows[4])).toBe(0);
+    });
+
+    // --- configurations that must NOT change -------------------------------------------------
+    it("without forwarding the register file is read in the producer's WB cycle: 2 stalls, as before", () => {
+        _i = 0;
+        const s = schedulePipeline([addiX5(), bneX5(true), next()], cfg({ branchStage: "ID", forwarding: false }));
+        expect(nStall(s.rows[1])).toBe(2);
+        expect(s.rows[2].firstCycle).toBe(6);
+        expect(s.stats.cycles).toBe(10);
+    });
+
+    it("branch resolved in EX (Ripes RV5S) uses forwarded operands in EX: no stall, target in cycle 5", () => {
+        _i = 0;
+        const s = schedulePipeline([addiX5(), bneX5(true), next()], { ...RIPES_PIPELINE_CONFIG });
+        expect(nStall(s.rows[1])).toBe(0);
+        expect(s.rows[2].firstCycle).toBe(5);
+        expect(s.stats.cycles).toBe(9);
+    });
+
+    it("branch resolved in MEM (base pipeline): no stall, three flushed", () => {
+        _i = 0;
+        const s = schedulePipeline([addiX5(), bneX5(true), next()], cfg({ branchStage: "MEM" }));
+        expect(nStall(s.rows[1])).toBe(0);
+        expect(s.rows[2].firstCycle).toBe(6);
+        expect(s.stats.cycles).toBe(10);
+    });
+});
+
+/** H&P CA:AQA App. C: a single register write port; WinMIPS64 shows the younger op held in MEM. (Audit P2.) */
+describe("write-port conflict: the held cycles are drawn", () => {
+    const prog = () => {
+        _i = 0;
+        return [
+            I({ asm: "fadd.s f1, f2, f3", mnemonic: "fadd.s", unit: "fpu", writes: ["f1"] }),
+            I({ writes: ["x1"] }),
+            I({ writes: ["x2"] }),
+            I({ writes: ["x3"] }),
+            I({ writes: ["x4"] }),
+        ];
+    };
+
+    it("every row is contiguous (no cycle without a cell)", () => {
+        const s = schedulePipeline(prog(), cfg({ fpAddLatency: 4 }));
+        expect(s.stats.structStalls).toBe(2);
+        for (const r of s.rows) {
+            r.cells.forEach((c, k) => {
+                if (k > 0) expect(c.cycle, r.instr.asm).toBe(r.cells[k - 1]!.cycle + 1);
+            });
+        }
+    });
+
+    it("the held cycle is a structural stall in MEM waiting for the write port", () => {
+        const s = schedulePipeline(prog(), cfg({ fpAddLatency: 4 }));
+        const held = s.rows[3].cells.filter(c => c.stalled);
+        expect(held).toHaveLength(1);
+        expect(held[0]).toMatchObject({ stallKind: "Str", holdStage: "MEM", waitFor: "write port" });
+        expect(held[0]!.cycle).toBe(cycleOf(s.rows[3], "MEM")! + 1);
+        expect(held[0]!.readyCycle).toBe(cycleOf(s.rows[3], "WB"));
+    });
+});
+
+describe("buildPipeInstr — execution unit and MIPS accumulator (audit P3, P4)", () => {
+    const traceOf = (over: Record<string, unknown>) =>
+        ({ pc: "0x0", instructionHex: "0", asm: "", type: "Arithmetic integer", format: "UNKNOWN", microops: [], operands: {}, unit: "alu", ...over }) as unknown as DatapathTrace;
+    const T = (over: Record<string, unknown>) => buildPipeInstr(traceOf(over), 0);
+
+    it("FP multiply uses the multiplier (M1..Mn), as in H&P App. C / WinMIPS64", () => {
+        const p = T({ asm: "fmul.s f1, f2, f3", type: "Arithmetic floating point", unit: "fpu", operands: { rd: "f1", rs1: "f2", rs2: "f3" } });
+        expect(p.unit).toBe("mul");
+        const s = schedulePipeline([p], cfg({ mulLatency: 7, fpAddLatency: 4 }));
+        expect(stages(s.rows[0])).toEqual(["IF", "ID", "M1", "M2", "M3", "M4", "M5", "M6", "M7", "MEM", "WB"]);
+    });
+
+    it("FP add stays on the FP adder", () => {
+        expect(T({ asm: "fadd.d f1, f2, f3", type: "Arithmetic floating point", unit: "fpu", operands: { rd: "f1", rs1: "f2", rs2: "f3" } }).unit).toBe("fpu");
+    });
+
+    // MIPS32.yml operands arrive in assembly order: `mult $rt, $rs` → { rt, rs }
+    it("MIPS mult: both operands are read, HI/LO are written (no general register)", () => {
+        const p = T({ asm: "mult $6, $5", unit: "mul", operands: { rt: "$6", rs: "$5" } });
+        expect(p.reads.sort()).toEqual(["$5", "$6"]);
+        expect(p.writes).toEqual(["HI", "LO"]);
+    });
+
+    it("MIPS two-operand div writes HI/LO; the three-operand form and RISC-V div write rd", () => {
+        expect(T({ asm: "div $5, $6", unit: "mul", operands: { rs: "$5", rt: "$6" } }).writes).toEqual(["HI", "LO"]);
+        const three = T({ asm: "div $7, $5, $6", unit: "mul", operands: { rd: "$7", rs: "$5", rt: "$6" } });
+        expect(three.writes).toEqual(["$7"]);
+        expect(three.reads.sort()).toEqual(["$5", "$6"]);
+        expect(T({ asm: "div x7, x5, x6", unit: "mul", operands: { rd: "x7", rs1: "x5", rs2: "x6" } }).writes).toEqual(["x7"]);
+    });
+
+    it("MIPS mflo/mfhi read the accumulator; mtlo/mthi write it", () => {
+        const mflo = T({ asm: "mflo $7", type: "Transfer between registers", operands: { rd: "$7" } });
+        expect(mflo.writes).toEqual(["$7"]);
+        expect(mflo.reads).toEqual(["LO"]);
+        expect(T({ asm: "mfhi $7", operands: { rd: "$7" } }).reads).toEqual(["HI"]);
+        const mthi = T({ asm: "mthi $5", operands: { rs: "$5" } });
+        expect(mthi.writes).toEqual(["HI"]);
+        expect(mthi.reads).toEqual(["$5"]);
+        expect(T({ asm: "mtlo $5", operands: { rs: "$5" } }).writes).toEqual(["LO"]);
+    });
+
+    it("MIPS mult → mflo is a RAW dependency: mflo waits for the multiplier", () => {
+        const mult = buildPipeInstr(traceOf({ asm: "mult $6, $5", operands: { rt: "$6", rs: "$5" }, unit: "mul" }), 0);
+        const mflo = buildPipeInstr(traceOf({ pc: "0x4", asm: "mflo $7", type: "Transfer between registers", operands: { rd: "$7" } }), 1);
+        const s = schedulePipeline([mult, mflo], cfg({ mulLatency: 7 }));
+        expect(nStall(s.rows[1])).toBe(6);
+        expect(s.rows[1].cells.find(c => c.stalled)?.waitFor).toBe("LO");
     });
 });

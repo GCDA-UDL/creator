@@ -8,11 +8,12 @@
  * schedule (instruction × cycle grid) with stalls and aggregate statistics.
  *
  * Núcleo (this version): in-order scalar 5-stage pipeline (IF/ID/EX/MEM/WB),
- * multi-cycle pipelined multiplier (M1..Mn) and FP adder (A1..An), non-pipelined
- * divider (DIV), data forwarding (toggle), RAW hazards, structural hazard on the
- * divider + single write-back port, and a taken-branch penalty (resolved in EX,
- * predict-not-taken). Deferred to a later batch: WAW/WAR, Branch Target Buffer,
- * delay slot (config fields are reserved but inert here).
+ * multi-cycle pipelined multiplier (M1..Mn, integer and FP multiply) and FP adder
+ * (A1..An), non-pipelined divider (DIV), data forwarding (toggle), RAW and WAW
+ * hazards, structural hazard on the divider + single write-back port, Branch Target
+ * Buffer, delay slot, and a taken-branch penalty that depends on the stage where the
+ * branch is resolved (ID / EX / MEM, predict-not-taken). A branch resolved in ID also
+ * needs its operands in ID, one stage before an EX consumer (P&H COD §4.8).
  *
  * It never mutates engine state; it only reads a list of plain `PipeInstr`.
  *
@@ -104,8 +105,11 @@ export interface PipeCell {
     waitFor?: string;
     /** For a stall: the cycle in which that value/resource becomes available. */
     readyCycle?: number;
-    /** Stage the instruction is held in while stalled ("ID" by default; "EX" for a draining ecall). */
-    holdStage?: "ID" | "EX";
+    /**
+     * Stage the instruction is held in while stalled: "ID" by default; "EX" for a draining
+     * ecall; "MEM" when the single register write port is busy.
+     */
+    holdStage?: "ID" | "EX" | "MEM";
 }
 
 export interface PipeRow {
@@ -127,6 +131,7 @@ export interface PipelineStats {
     branchMispredStalls: number;
     /** Cycles spent draining the pipeline before a system call (ecallDrain) — Ripes-style. */
     syscallStalls: number;
+    /** Distinct instruction addresses executed (dynamic footprint, not the static program size). */
     codeSize: number;
 }
 
@@ -160,6 +165,8 @@ const LOAD_RE = /^(l[bhwd]u?|ld|ll|lwl|lwr|lwc\d|ldc\d|fl[wd])$/;
 const STORE_RE = /^(s[bhwd]|sc|swl|swr|swc\d|sdc\d|fs[wd])$/;
 const BRANCH_RE = /^(b[a-z0-9]*|j|jr|jal|jalr)$/;
 const SYSCALL_RE = /^(ecall|scall|syscall)$/;
+/** MIPS accumulator instructions: the result lives in HI/LO, not in a general register. */
+const MIPS_HILO_RE = /^(mult|multu|madd|maddu|msub|msubu|div|divu)$/;
 
 /**
  * Builds a normalised `PipeInstr` from a per-instruction `DatapathTrace`.
@@ -170,15 +177,20 @@ const SYSCALL_RE = /^(ecall|scall|syscall)$/;
  *   - load/store/branch are recognised by the mnemonic;
  *   - for everything else the FIRST register operand is the destination and the
  *     rest are sources (the assembly/decode convention is destination-first);
- *   - stores/branches have no destination (all registers are sources).
+ *   - stores/branches have no destination (all registers are sources);
+ *   - MIPS accumulator instructions (`mult`/`div rs, rt`, `mfhi`/`mflo`, `mthi`/`mtlo`)
+ *     write or read the pseudo-registers "HI"/"LO", so `mult` → `mflo` is a RAW dependency.
  */
 export function buildPipeInstr(trace: DatapathTrace, index: number): PipeInstr {
     const operands: Record<string, string> = trace.operands ?? {};
     const mnemonic = (trace.asm ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
 
-    // Refine the execution unit: the datapath trace lumps divides under "mul" / "fpu".
+    // Refine the execution unit: the datapath trace lumps divides under "mul" / "fpu" and
+    // every floating-point instruction under "fpu". FP multiply uses the multiplier
+    // (M1..Mn), not the FP adder (H&P CA:AQA App. C, WinMIPS64).
     let unit: PipeUnit = (trace.unit as PipeUnit) ?? "alu";
     if (/^f?(div|rem)/.test(mnemonic) || mnemonic.includes("sqrt")) unit = "div";
+    else if (/^fmul/.test(mnemonic)) unit = "mul";
 
     const isLoad = LOAD_RE.test(mnemonic);
     const isStore = STORE_RE.test(mnemonic);
@@ -203,6 +215,18 @@ export function buildPipeInstr(trace: DatapathTrace, index: number): PipeInstr {
         reads = regs.slice(1).filter(r => !isZeroReg(r));
     } else if (isStore || isBranch) {
         reads = regs.filter(r => !isZeroReg(r));
+    } else if (MIPS_HILO_RE.test(mnemonic) && operands.rd === undefined && regs.length > 0) {
+        // MIPS `mult $rs, $rt` / `div $rs, $rt`: both operands are read, HI/LO are written.
+        // (The three-operand MIPS form and RISC-V `div rd, rs1, rs2` carry an `rd`.)
+        reads = regs.filter(r => !isZeroReg(r));
+        writes = ["HI", "LO"];
+    } else if (/^mf(hi|lo)$/.test(mnemonic) && regs.length === 1) {
+        const dest = regs[0] as string;
+        if (!isZeroReg(dest)) writes = [dest];
+        reads = [mnemonic === "mfhi" ? "HI" : "LO"];
+    } else if (/^mt(hi|lo)$/.test(mnemonic) && regs.length === 1) {
+        reads = regs.filter(r => !isZeroReg(r));
+        writes = [mnemonic === "mthi" ? "HI" : "LO"];
     } else if (regs.length > 0) {
         const dest = regs[0] as string;
         if (!isZeroReg(dest)) writes = [dest];
@@ -278,11 +302,21 @@ export function schedulePipeline(
         let readyCycle: number | undefined;
 
         // RAW hazard: wait until the latest-ready source operand is available.
+        // `regReady` is the first cycle in which a consumer's EX can use the value. A branch
+        // or jump resolved in ID compares (or computes its target from) its operands one stage
+        // earlier: with forwarding, the value EX could use in cycle r reaches the ID comparator
+        // in that same cycle r, so this instruction's EX cannot start before r + 1 (P&H COD
+        // §4.8: one stall after a dependent ALU op, two after a dependent load). Without
+        // forwarding the register file is read in ID during the producer's WB cycle for both
+        // uses, so nothing changes.
+        const idUse = instr.isBranch && cfg.forwarding && (cfg.branchStage ?? "ID") === "ID";
         let rawReady = exStart;
         let rawReg: string | undefined;
         for (const r of instr.reads) {
-            const ready = regReady.get(r);
-            if (ready != null && ready > rawReady) {
+            const base = regReady.get(r);
+            if (base === undefined) continue;
+            const ready = idUse ? base + 1 : base;
+            if (ready > rawReady) {
                 rawReady = ready;
                 rawReg = r;
             }
@@ -292,7 +326,7 @@ export function schedulePipeline(
             exStart = rawReady;
             stallKind = "RAW";
             waitFor = rawReg;
-            readyCycle = rawReady;
+            readyCycle = idUse ? rawReady - 1 : rawReady; // the cycle the value itself is available
         }
         // EX still held by an older draining syscall (ecallDrain): wait in ID.
         if (exBusyUntil >= exStart) {
@@ -411,6 +445,10 @@ export function schedulePipeline(
             }
         }
         cells.push({ cycle: memCycle, stage: "MEM", stalled: false });
+        // the single write port is taken by an older long-latency instruction: held in MEM
+        for (let c = memCycle + 1; c < wbCycle; c++) {
+            cells.push({ cycle: c, stage: "", stalled: true, stallKind: "Str", waitFor: "write port", readyCycle: wbCycle, holdStage: "MEM" });
+        }
         cells.push({ cycle: wbCycle, stage: "WB", stalled: false });
 
         rows.push({ instr, cells, firstCycle: ifCycle, lastCycle: wbCycle });
