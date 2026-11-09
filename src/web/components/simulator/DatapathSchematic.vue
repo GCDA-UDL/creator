@@ -17,9 +17,9 @@ import {
     schedulePipeline,
     buildPipeInstr,
     DEFAULT_PIPELINE_CONFIG,
-    RIPES_PIPELINE_CONFIG,
     type PipelineConfig,
 } from "@/core/trace/pipelineModel.mts";
+import { PIPELINE_PRESETS, effectivePipelineConfig } from "@/core/trace/pipelinePresets.mts";
 import { CYCLES_CONFIG_EVENT, loadCyclesConfig, saveCyclesConfig } from "./pipelineConfigStore.mts";
 
 interface DpSettings {
@@ -172,7 +172,8 @@ export default defineComponent({
             const hist = getExecutionHistory();
             const idx = hist.length - 1;
             if (idx < 0) return NO_PIPE;
-            const cfg: PipelineConfig = { ...DEFAULT_PIPELINE_CONFIG, ...this.cyclesCfg };
+            // same effective configuration as the Cycles view (e.g. delay slot only on MIPS)
+            const cfg = effectivePipelineConfig(this.cyclesCfg, this.plugin);
             const sched = schedulePipeline(hist.map((t, i) => buildPipeInstr(t, i)), cfg);
             const fwdSrc: Record<string, "MEM" | "WB"> = {};
             for (const f of sched.forwards) {
@@ -294,7 +295,7 @@ export default defineComponent({
         },
         /** Puts the Cycles view in the Ripes RV5S configuration (branch in EX, 1-cycle units, ecall drain). */
         applyRipesPreset() {
-            saveCyclesConfig({ ...RIPES_PIPELINE_CONFIG });
+            saveCyclesConfig({ ...PIPELINE_PRESETS["Ripes (RV5S)"] });
             this.cyclesCfg = loadCyclesConfig();
         },
         /** Is a pipeline-control unit block lit (hazard → stalled; forwarding → bypass active)? */
