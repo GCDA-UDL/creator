@@ -38,6 +38,19 @@ Fields that make a drawing *live* beyond stages/values (all optional):
 - `values[].kind: "port"` (`role` = `pc` | `alu` | `wb`: bare value labels, Ripes-style) and
   `"fwd"` (`role` = rs1/rs2: the forwarding source chosen, `ID` / `MEM` / `WB`).
 - `theme: "ripes"` — dark canvas, grey components, light wires.
+- `memAddr` / `memData` — anchors for the **effective address** and the **datum** of a
+  load/store (`dir = 0x…`, `dato = …`, drawn while MEM is active); `cond` — the evaluated
+  branch condition (`cond = 1/0`, EX); `nextPc` — `PC ← target · tomado / no tomado`, drawn
+  once the drawing's `branchStage` is reached (or the instruction's last phase when it has
+  no such stage, e.g. a branch under the P&H drawing that resolves in MEM).
+
+Operand labels show the value a source register had **before** the instruction executed and
+the value written to the destination **after** it (`addi t0, t0, 1` → `rs1: x5 = 5`,
+`rd: x5 = 6`); the ALU label shows the effective address for loads/stores and the result
+otherwise. Format, stages and control signals are derived from the mnemonic
+(`src/core/trace/datapathTrace.mts`: `formatFromMnemonic`, `deriveControlSignals`), so
+`addi` is I-type with ALUSrc = 1, `sw` is S-type, loads/stores go through MEM and stores
+and branches have no write-back.
 
 They are computed from the same pure pipeline model as the Cycles view
 (`src/core/trace/pipelineModel.mts`) over the executed-instruction history, using the
