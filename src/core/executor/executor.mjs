@@ -50,7 +50,7 @@ import { coreEvents } from "../events.mts";
 import { clearAllRegisterGlows } from "../register/registerGlowState.mjs";
 import { architecture } from "../core.mjs";
 // UdL extension: visual datapath trace (additive; never affects execution)
-import { buildDatapathTrace, emitDatapathTrace } from "../trace/datapathTrace.mts";
+import { buildDatapathTrace, emitDatapathTrace, snapshotOperandValues } from "../trace/datapathTrace.mts";
 
 const instructionCache = new Map();
 const compiledFunctions = new Map();
@@ -353,6 +353,13 @@ function processCurrentInstruction(enableCache = true) {
     }
 
     // 5. Execute instruction
+    // UdL: register operand values BEFORE executing = what entered the datapath (best-effort)
+    let valuesBefore;
+    try {
+        valuesBefore = snapshotOperandValues(operands);
+    } catch {
+        valuesBefore = undefined;
+    }
     compiledFunction(...parameters);
 
     // 6. Update execution statistics
@@ -367,6 +374,11 @@ function processCurrentInstruction(enableCache = true) {
                 asm,
                 type: instruction.type,
                 fields: operands,
+                valuesBefore,
+                valuesAfter: snapshotOperandValues(operands),
+                nextPc: getPC(),
+                plugin: architecture.config?.plugin,
+                wordSize: WORDSIZE,
                 extensions: architecture.extensions
                     ? Object.keys(architecture.extensions)
                     : [],
