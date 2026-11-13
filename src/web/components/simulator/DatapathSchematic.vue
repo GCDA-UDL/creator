@@ -252,7 +252,38 @@ export default defineComponent({
         },
         destRole(): string {
             const roles = this.spec?.destRoles ?? ["rd"];
-            return roles.find(r => this.op[r] != null) ?? roles[0];
+            const d = this.trace?.dest;
+            if (d !== undefined && this.op[d] !== undefined) return d;
+            return roles.find(r => this.op[r] !== undefined) ?? roles[0];
+        },
+        /** Does the instruction write a register (P&H RegWrite)? Stores/branches do not. */
+        regWrite(): boolean {
+            return this.trace ? deriveControlSignals(this.trace.asm).RegWrite === 1 : true;
+        },
+        /** ALU output label: the address for loads/stores, the result for ALU operations. */
+        aluLabel(): string {
+            const t = this.trace;
+            if (!t || this.unit !== "alu") return "";
+            if (t.aluResult !== undefined) return "= " + this.fmtVal(t.aluResult);
+            const v = this.val[this.destRole];
+            return v !== undefined ? "= " + this.fmtVal(v) : "";
+        },
+        /** "PC ← target · tomado / no tomado" for branches and jumps. */
+        nextPcLabel(): string {
+            const t = this.trace;
+            if (!t) return "";
+            if (t.cond === false) return "PC ← " + (t.nextPc ?? "") + " · no tomado";
+            return "PC ← " + (t.branchTarget ?? t.nextPc ?? "") + (t.cond === true ? " · tomado" : "");
+        },
+        /**
+         * Has the drawing reached the stage where it resolves branches? If the instruction
+         * does not go through that stage (a branch has no MEM), its last phase counts.
+         */
+        branchResolved(): boolean {
+            const st = this.branchStageDrawn as string;
+            if (this.stages.has(st)) return this.act(st);
+            const last = this.phases[this.phases.length - 1];
+            return last !== undefined && this.act(last);
         },
         visibleUnits() {
             return (this.spec?.units ?? []).filter(u => this.extActive(u.extReq));
@@ -343,11 +374,18 @@ export default defineComponent({
         showAllPhases() {
             this.allPhases = true;
         },
+        /** Small values in decimal, large ones (addresses, negatives in two's complement) in hex. */
+        fmtVal(v: string | undefined): string {
+            if (v === undefined) return "";
+            if (!/^\d+$/.test(v)) return v;
+            const n = BigInt(v);
+            return n < 4096n ? v : "0x" + n.toString(16);
+        },
         valLabel(role: string): string {
             const name = this.op[role];
             if (!name) return role;
             const v = this.val[role];
-            return role + ": " + name + (v !== undefined ? " = " + v : "");
+            return role + ": " + name + (v !== undefined ? " = " + this.fmtVal(v) : "");
         },
         immValue(role: string): string | undefined {
             for (const k of [role, "imm", "offset", "inm"]) {
@@ -533,9 +571,14 @@ export default defineComponent({
             <!-- Operand values -->
             <template v-if="settings.showValues">
                 <text v-for="(v, i) in spec.values" :key="'val' + i" :x="v.x" :y="v.y" class="note val">{{ v.kind === 'imm' ? immLabel(v.role) : v.kind === 'port' ? portLabel(v.role) : v.kind === 'fwd' ? fwdLabel(v.role) : valLabel(v.role) }}</text>
-                <text :x="spec.wb.x" :y="spec.wb.y" class="note val">{{ op[destRole] ? valLabel(destRole) : 'WB Data' }}</text>
-                <text v-if="spec.aluResult && unit === 'alu' && val[destRole] !== undefined" :x="spec.aluResult.x" :y="spec.aluResult.y" class="note val">= {{ val[destRole] }}</text>
+                <text v-if="!trace || regWrite" :x="spec.wb.x" :y="spec.wb.y" class="note val">{{ op[destRole] ? valLabel(destRole) : 'WB Data' }}</text>
+                <text v-if="spec.aluResult && exReached && aluLabel" :x="spec.aluResult.x" :y="spec.aluResult.y" class="note val">{{ aluLabel }}</text>
                 <text v-if="spec.muxSrc && trace" :x="spec.muxSrc.x" :y="spec.muxSrc.y" class="note val">{{ aluSrc ? 'imm' : spec.srcRegRole }}</text>
+                <!-- step-by-step values: memory address/datum (MEM), branch condition (EX), next PC (branch stage) -->
+                <text v-if="spec.memAddr && trace && trace.memAddress !== undefined && act('MEM')" :x="spec.memAddr.x" :y="spec.memAddr.y" class="note val">dir = {{ trace.memAddress }}</text>
+                <text v-if="spec.memData && trace && trace.memValue !== undefined && act('MEM')" :x="spec.memData.x" :y="spec.memData.y" class="note val">dato = {{ fmtVal(trace.memValue) }}</text>
+                <text v-if="spec.cond && trace && trace.cond !== undefined && exReached" :x="spec.cond.x" :y="spec.cond.y" class="note val">cond = {{ trace.cond ? 1 : 0 }}</text>
+                <text v-if="spec.nextPc && trace && trace.branchTarget !== undefined && branchResolved" :x="spec.nextPc.x" :y="spec.nextPc.y" class="note val">{{ nextPcLabel }}</text>
             </template>
 
             <!-- Optional execution units (shown per ISA extensions) -->
@@ -548,7 +591,7 @@ export default defineComponent({
             </g>
 
             <!-- Branch-taken path -->
-            <g v-if="branched && act(branchStageDrawn) && spec.branchPath" class="dp-branch">
+            <g v-if="branched && branchResolved && spec.branchPath" class="dp-branch">
                 <polyline :points="spec.branchPath.points" />
                 <text :x="spec.branchPath.x" :y="spec.branchPath.y" class="note val">branch taken</text>
             </g>

@@ -108,4 +108,93 @@ describe("DatapathSchematic — data-driven renderer", () => {
         expect(txt).toContain("My custom CPU datapath");
         expect(txt).toContain("MYPC");
     });
+
+    // ---- step-by-step values (EC2 tutorial, 2026-11-13): address/datum, condition, next PC ----
+    const S = (...st: string[]) => st.map(stage => ({ stage, rtl: "" }));
+    const loadTrace = {
+        ...riscvTrace,
+        asm: "lw x7, 4(x6)", type: "Memory access", format: "I",
+        microops: S("IF", "ID", "EX", "MEM", "WB"),
+        signals: { RegWrite: 1, ALUSrc: 1, MemRead: 1, MemWrite: 0, Branch: 0, MemToReg: 1 },
+        operands: { rd: "x7", rs1: "x6", imm: "4" },
+        operandValues: { rd: "11", rs1: "2097152" },
+        dest: "rd", memAddress: "0x200004", memValue: "11", aluResult: "0x200004", nextPc: "0x14",
+    };
+
+    it("load (all phases): DataMem is active, the ALU shows the address and MEM the datum", async () => {
+        const w = mountWith({ trace: loadTrace, plugin: "riscv" });
+        await w.find("button.dp-clive").trigger("click"); // "Todo" = single-cycle view
+        const txt = w.text();
+        expect(txt).toContain("dir = 0x200004");
+        expect(txt).toContain("dato = 11");
+        expect(txt).toContain("= 0x200004"); // the ALU output is the address, not the loaded datum
+        expect(txt).toContain("rd: x7 = 11");
+        const active = w.findAll(".stage.active").map(n => n.text());
+        expect(active.some(t => t.includes("DataMem"))).toBe(true);
+    });
+
+    it("formats values: small decimals as is, addresses and two's-complement negatives in hex", async () => {
+        const lb = { ...loadTrace, asm: "lb x28, 1(x5)", operands: { rd: "x28", rs1: "x5", imm: "1" },
+            operandValues: { rd: "4294967240", rs1: "2097152" }, memAddress: "0x200001", memValue: "4294967240", aluResult: "0x200001" };
+        const w = mountWith({ trace: lb, plugin: "riscv" });
+        await w.find("button.dp-clive").trigger("click");
+        const txt = w.text();
+        expect(txt).toContain("rs1: x5 = 0x200000");
+        expect(txt).toContain("rd: x28 = 0xffffffc8"); // -56 sign-extended
+        expect(txt).toContain("dato = 0xffffffc8");
+    });
+
+    it("load (phase stepper at IF): no memory values yet", () => {
+        const txt = mountWith({ trace: loadTrace, plugin: "riscv" }).text();
+        expect(txt).not.toContain("dir = 0x200004");
+        expect(txt).toContain("IF");
+    });
+
+    it("store: no write-back label, datum shown in MEM", async () => {
+        const storeTrace = {
+            ...loadTrace,
+            asm: "sw x5, 8(x6)", format: "S",
+            microops: S("IF", "ID", "EX", "MEM"),
+            signals: { RegWrite: 0, ALUSrc: 1, MemRead: 0, MemWrite: 1, Branch: 0, MemToReg: 0 },
+            operands: { rs2: "x5", rs1: "x6", imm: "8" },
+            operandValues: { rs2: "6", rs1: "2097152" },
+            dest: undefined, memAddress: "0x200008", memValue: "6", aluResult: "0x200008",
+        };
+        const w = mountWith({ trace: storeTrace, plugin: "riscv" });
+        await w.find("button.dp-clive").trigger("click");
+        const txt = w.text();
+        expect(txt).not.toContain("WB Data");
+        expect(txt).toContain("dato = 6");
+        expect(txt).toContain("dir = 0x200008");
+    });
+
+    const beqTrace = {
+        ...riscvTrace,
+        asm: "beq x5, x7, 16", type: "Conditional bifurcation", format: "B",
+        microops: S("IF", "ID", "EX"),
+        signals: { RegWrite: 0, ALUSrc: 0, MemRead: 0, MemWrite: 0, Branch: 1, MemToReg: 0 },
+        operands: { rs1: "x5", rs2: "x7", imm: "16" },
+        operandValues: { rs1: "6", rs2: "11" },
+        branchTaken: false, cond: false, branchTarget: "0x28", nextPc: "0x1c",
+    };
+
+    it("branch not taken: condition 0, next PC = PC + 4, no branch path", async () => {
+        const w = mountWith({ trace: beqTrace, plugin: "riscv" });
+        await w.find("button.dp-clive").trigger("click");
+        const txt = w.text();
+        expect(txt).toContain("cond = 0");
+        expect(txt).toContain("PC ← 0x1c · no tomado");
+        expect(txt).not.toContain("branch taken");
+        expect(txt).not.toContain("WB Data");
+    });
+
+    it("branch taken: condition 1, branch path and target shown once the branch is resolved", async () => {
+        const taken = { ...beqTrace, operandValues: { rs1: "6", rs2: "6" }, branchTaken: true, cond: true, nextPc: "0x28" };
+        const w = mountWith({ trace: taken, plugin: "riscv" });
+        await w.find("button.dp-clive").trigger("click");
+        const txt = w.text();
+        expect(txt).toContain("cond = 1");
+        expect(txt).toContain("PC ← 0x28 · tomado");
+        expect(txt).toContain("branch taken"); // the drawing resolves in MEM, which a branch does not have → its last phase
+    });
 });
