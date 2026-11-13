@@ -84,7 +84,7 @@ export const riscvSpec: DatapathSpec = {
     ],
     destRoles: ["rd"],
     srcRegRole: "rs2",
-    wb: { x: 852, y: 360 },
+    wb: { x: 640, y: 356 }, // on the write-back bus, so long hex values stay inside the drawing
     aluResult: { x: 556, y: 200 },
     muxSrc: { x: 430, y: 252 },
     branchPath: { points: "540,188 566,92 678,84", x: 568, y: 74 },
