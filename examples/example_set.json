@@ -63,6 +63,27 @@
     "url": "examples/udl-tests/list-lab.json",
     "description": "UdL · perifericos visuales (LED/switch/7-seg/matriz) por MMIO"
   },
+  {
+    "name": "UdL · EC2 · Llibre cap. 2 (arquitectura)",
+    "id": "udl-ec2-llibre2",
+    "architecture": "RISC-V (RV32IMFD)",
+    "url": "examples/udl-ec2/llibre2/list.json",
+    "description": "Llibre «Arquitectura i programació en assemblador RISC-V», capítol 2"
+  },
+  {
+    "name": "UdL · EC2 · Llibre cap. 3 (§3.2–3.8)",
+    "id": "udl-ec2-llibre3a",
+    "architecture": "RISC-V (RV32IMFD)",
+    "url": "examples/udl-ec2/llibre3a/list.json",
+    "description": "Llibre, capítol 3: primer programa, registres, memòria, control de flux i E/S"
+  },
+  {
+    "name": "UdL · EC2 · Llibre cap. 3 (§3.9–3.13)",
+    "id": "udl-ec2-llibre3b",
+    "architecture": "RISC-V (RV32IMFD)",
+    "url": "examples/udl-ec2/llibre3b/list.json",
+    "description": "Llibre, capítol 3: subrutines, pila, bones pràctiques, problemes i Tres en Ratlla"
+  },
 
 
   {

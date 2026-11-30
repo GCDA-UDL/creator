@@ -1,0 +1,122 @@
+[
+  {
+    "name": "Llibre §3.2",
+    "id": "l3_02",
+    "url": "examples/udl-ec2/llibre3a/l3_02_primer_programa.s",
+    "description": "El primer programa"
+  },
+  {
+    "name": "Llibre §3.3 · error intencionat",
+    "id": "l3_03_err",
+    "url": "examples/udl-ec2/llibre3a/l3_03_error_lw_no_alineat.s",
+    "description": "lw sobre una adreça no alineada: el motor llança l'excepció (la web s'atura sense missatge)"
+  },
+  {
+    "name": "Llibre §3.4 (a)",
+    "id": "l3_04a",
+    "url": "examples/udl-ec2/llibre3a/l3_04a_registres.s",
+    "description": "Operacions amb registres i immediats · addi, auipc, ecall, lui, sw"
+  },
+  {
+    "name": "Llibre §3.4 (b)",
+    "id": "l3_04b",
+    "url": "examples/udl-ec2/llibre3a/l3_04b_registres.s",
+    "description": "Operacions amb registres i immediats · add, addi, ecall, slli, sub"
+  },
+  {
+    "name": "Llibre §3.4 (c)",
+    "id": "l3_04c",
+    "url": "examples/udl-ec2/llibre3a/l3_04c_registres.s",
+    "description": "Operacions amb registres i immediats · addi, ecall, lui"
+  },
+  {
+    "name": "Llibre §3.4 (d)",
+    "id": "l3_04d",
+    "url": "examples/udl-ec2/llibre3a/l3_04d_registres.s",
+    "description": "Operacions amb registres i immediats · addi, ecall"
+  },
+  {
+    "name": "Llibre §3.4 (e)",
+    "id": "l3_04e",
+    "url": "examples/udl-ec2/llibre3a/l3_04e_registres.s",
+    "description": "Operacions amb registres i immediats · add, addi, ecall"
+  },
+  {
+    "name": "Llibre §3.5",
+    "id": "l3_05",
+    "url": "examples/udl-ec2/llibre3a/l3_05_dades.s",
+    "description": "Declaració i organització de dades (només .data: mireu Memory)"
+  },
+  {
+    "name": "Llibre §3.6 (a)",
+    "id": "l3_06a",
+    "url": "examples/udl-ec2/llibre3a/l3_06a_memoria.s",
+    "description": "Accés a memòria · addi, auipc, ecall, lw, sw"
+  },
+  {
+    "name": "Llibre §3.6 (b)",
+    "id": "l3_06b",
+    "url": "examples/udl-ec2/llibre3a/l3_06b_memoria.s",
+    "description": "Accés a memòria · addi, auipc, ecall, lw, sw"
+  },
+  {
+    "name": "Llibre §3.6 (c)",
+    "id": "l3_06c",
+    "url": "examples/udl-ec2/llibre3a/l3_06c_copia_bytes.s",
+    "description": "Còpia byte a byte d'un vector (lbu/sb) — errata del llibre corregida"
+  },
+  {
+    "name": "Llibre §3.7 (a)",
+    "id": "l3_07a",
+    "url": "examples/udl-ec2/llibre3a/l3_07a_control_flux.s",
+    "description": "Control de flux i traducció d'estructures de programació · addi, bne, ecall"
+  },
+  {
+    "name": "Llibre §3.7 (b)",
+    "id": "l3_07b",
+    "url": "examples/udl-ec2/llibre3a/l3_07b_control_flux.s",
+    "description": "Control de flux i traducció d'estructures de programació · addi, beq, blt, ecall"
+  },
+  {
+    "name": "Llibre §3.7 (c)",
+    "id": "l3_07c",
+    "url": "examples/udl-ec2/llibre3a/l3_07c_control_flux.s",
+    "description": "Control de flux i traducció d'estructures de programació · addi, beq, bge, ecall"
+  },
+  {
+    "name": "Llibre §3.7 (d)",
+    "id": "l3_07d",
+    "url": "examples/udl-ec2/llibre3a/l3_07d_control_flux.s",
+    "description": "Control de flux i traducció d'estructures de programació · addi, beq, bge, ecall"
+  },
+  {
+    "name": "Llibre §3.7 (e)",
+    "id": "l3_07e",
+    "url": "examples/udl-ec2/llibre3a/l3_07e_control_flux.s",
+    "description": "Control de flux i traducció d'estructures de programació · add, addi, auipc, beq, ecall, lw, slli"
+  },
+  {
+    "name": "Llibre §3.8 (a)",
+    "id": "l3_08a",
+    "url": "examples/udl-ec2/llibre3a/l3_08a_ecall.s",
+    "description": "Entrada i sortida mitjançant ecall · addi, auipc, ecall"
+  },
+  {
+    "name": "Llibre §3.8 (b)",
+    "id": "l3_08b",
+    "url": "examples/udl-ec2/llibre3a/l3_08b_ecall.s",
+    "description": "Entrada i sortida mitjançant ecall · addi, ecall [teclat]"
+  },
+  {
+    "name": "Llibre §3.8 (c)",
+    "id": "l3_08c",
+    "url": "examples/udl-ec2/llibre3a/l3_08c_ecall.s",
+    "description": "Entrada i sortida mitjançant ecall · addi, ecall [teclat]"
+  },
+  {
+    "name": "Llibre §3.8 (d)",
+    "id": "l3_08d",
+    "url": "examples/udl-ec2/llibre3a/l3_08d_ecall.s",
+    "description": "Entrada i sortida mitjançant ecall · addi, auipc, ecall [teclat]"
+  }
+]
