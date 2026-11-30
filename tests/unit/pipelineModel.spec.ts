@@ -592,13 +592,13 @@ describe("schedulePipeline — fetch cycle of the next instruction", () => {
         expect(s.nextIf).toBe(3);
     });
 
-    it("a stalled instruction delays it", () => {
+    it("an instruction that stalls in ID does not delay it (the next one waits in IF)", () => {
         const s = schedulePipeline(
             [I({ writes: ["x1"], isLoad: true, mnemonic: "lw" }), I({ reads: ["x1"], writes: ["x2"] })],
             cfg(),
         );
         expect(s.rows[1].firstCycle).toBe(2);
-        expect(s.nextIf).toBe(4); // one load-use bubble
+        expect(s.nextIf).toBe(3); // fetched when the stalled one enters ID
     });
 
     it("a taken branch delays it by its penalty", () => {

@@ -22,6 +22,8 @@ export interface PipelineClock {
     lastCycle: number;
     /** The program has ended, normally or with an error. */
     ended: boolean;
+    /** Stages that hold the instruction of each address in the current cycle (for the code table). */
+    stages: Record<number, string[]>;
 }
 
 export const pipelineClock = reactive<PipelineClock>({
@@ -30,7 +32,19 @@ export const pipelineClock = reactive<PipelineClock>({
     nextIf: 1,
     lastCycle: 0,
     ended: false,
+    stages: {},
 });
+
+/** Stage whose colour a functional unit takes: M1..Mn, A1..An and DIV are in EX. */
+export function stageGroup(stage: string): string {
+    return stage === "DIV" || /^[MA]\d+$/.test(stage) ? "EX" : stage;
+}
+
+/** Row variant of the code table for an address held in some stages (the youngest one decides). */
+export function stageVariant(stages: readonly string[] | undefined): string {
+    const youngest = stages?.[stages.length - 1];
+    return youngest === undefined ? "" : "pl-" + stageGroup(youngest).toLowerCase();
+}
 
 /** What one press of Step does: run the next instruction, move the clock, or nothing. */
 export type ClockAction = "execute" | "advance" | "none";

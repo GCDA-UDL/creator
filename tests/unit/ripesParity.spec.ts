@@ -9,9 +9,8 @@
  *
  * With the "Ripes (RV5S)" configuration (branch in EX, single-cycle units,
  * forwarding, ecall drain) `schedulePipeline` must reproduce the same total cycles
- * and the same write-back cycle for every instruction. (Ripes draws an instruction
- * held in IF as "-" cells; CREATOR fetches it later — same timing, so IF cycles are
- * not compared, WB cycles are.)
+ * and the same fetch and write-back cycles for every instruction. (The whole grid, held and
+ * discarded cells included, equals seven of eight captured diagrams; the other only differs after the exit call.)
  *
  * Regenerate the fixtures with Ripes/tests/make_fixtures.py (see that folder's README).
  * Run: `npm run test:unit`.
@@ -89,7 +88,7 @@ describe("Ripes RV32_5S parity (fixtures from Ripes CLI)", () => {
     });
 
     for (const fx of fixtures) {
-        it(`${fx.program}: ${fx.cycles} cycles, same WB cycle for all ${fx.retired} retired instructions`, () => {
+        it(`${fx.program}: ${fx.cycles} cycles, same IF and WB cycles for all ${fx.retired} retired instructions`, () => {
             const instrs = fx.instrs.map((i, k) => pipeInstrFromRipes(i.asm, i.taken, k));
             const s = schedulePipeline(instrs, { ...RIPES_PIPELINE_CONFIG });
             expect(s.stats.instructions).toBe(fx.retired);
@@ -100,6 +99,7 @@ describe("Ripes RV32_5S parity (fixtures from Ripes CLI)", () => {
             fx.instrs.forEach((i, k) => {
                 const wb = s.rows[k]!.cells.find(c => c.stage === "WB")!.cycle;
                 expect(wb - c0, `${fx.program} #${k} ${i.asm}`).toBe(i.wb - if0);
+                expect(s.rows[k]!.firstCycle - c0, `IF ${fx.program} #${k} ${i.asm}`).toBe(i.if - if0);
             });
         });
     }

@@ -117,13 +117,39 @@ export interface PipeCell {
      * ecall; "MEM" when the single register write port is busy.
      */
     holdStage?: "ID" | "EX" | "MEM";
+    /** The instruction waits in IF because the previous one has not left ID. */
+    held?: boolean;
 }
 
 export interface PipeRow {
     instr: PipeInstr;
     cells: PipeCell[];
+    /** Cycle in which it is fetched (it can wait in IF afterwards). */
     firstCycle: number;
     lastCycle: number;
+    /** Stage that computes its result and the last cycle it spends there (MEM for a load). */
+    resultStage: string;
+    resultCycle: number;
+}
+
+/**
+ * An instruction fetched after a branch and discarded when the branch is resolved. Its own
+ * hazards are not modelled. The caller knows the program: slot `k` of path "next" is the
+ * instruction at k + 1 places after the branch; of path "target", at k places after its target.
+ */
+export interface FlushedRow {
+    branchIndex: number;
+    slot: number;
+    path: "next" | "target";
+    cells: PipeCell[];
+    firstCycle: number;
+    lastCycle: number;
+}
+
+/** One lost cycle: a stall of some kind or a bubble of a taken / mispredicted branch. */
+export interface StallEvent {
+    cycle: number;
+    kind: StallKind | "taken" | "mispredicted";
 }
 
 export interface PipelineStats {
@@ -160,6 +186,8 @@ export interface PipelineSchedule {
     forwards: Forward[];
     /** Cycle in which the instruction that follows the last row would enter IF. */
     nextIf: number;
+    flushed: FlushedRow[];
+    stallEvents: StallEvent[];
 }
 
 /** True for the architectural zero register across the ISAs CREATOR ships. */
@@ -277,6 +305,32 @@ function exStages(unit: PipeUnit, cfg: PipelineConfig): string[] {
 }
 
 /**
+ * Instructions fetched behind a branch that stays in ID from `idCycle` to `exStart - 1` and is
+ * resolved in `resolveCycle`. The first one waits in IF while the branch is in ID; each of the
+ * others is fetched one cycle later and they advance together until they are discarded.
+ */
+function wrongPath(
+    branchIndex: number,
+    path: FlushedRow["path"],
+    idCycle: number,
+    exStart: number,
+    resolveCycle: number,
+): FlushedRow[] {
+    const out: FlushedRow[] = [];
+    for (let slot = 0; ; slot++) {
+        const fetch = slot === 0 ? idCycle : exStart - 1 + slot;
+        if (fetch > resolveCycle) return out;
+        const leavesIf = exStart + slot; // cycle in which it would enter ID
+        const cells: PipeCell[] = [];
+        for (let c = fetch; c <= resolveCycle; c++) {
+            if (c < leavesIf) cells.push({ cycle: c, stage: "IF", stalled: false, ...(c > fetch ? { held: true } : {}) });
+            else cells.push({ cycle: c, stage: c === leavesIf ? "ID" : "EX", stalled: false });
+        }
+        out.push({ branchIndex, slot, path, cells, firstCycle: fetch, lastCycle: resolveCycle });
+    }
+}
+
+/**
  * Schedules an ordered instruction stream through the pipeline and returns the
  * cycle grid + statistics. In-order scalar, WinMIPS64-style (see module header).
  */
@@ -285,6 +339,11 @@ export function schedulePipeline(
     cfg: PipelineConfig,
 ): PipelineSchedule {
     const rows: PipeRow[] = [];
+    const flushed: FlushedRow[] = [];
+    const stallEvents: StallEvent[] = [];
+    const lose = (kind: StallEvent["kind"], from: number, to: number) => {
+        for (let cycle = from; cycle < to; cycle++) stallEvents.push({ cycle, kind });
+    };
     const regReady = new Map<string, number>(); // earliest cycle a consumer's EX can use the value
     const pendingWrite = new Map<string, number>(); // last writer's WB cycle per register (for WAW)
     let zeroWriteWb = 0; // WB cycle of the youngest instruction that writes x0 (ecall drain only)
@@ -297,7 +356,8 @@ export function schedulePipeline(
     let divFreeAt = 0;
     let exBusyUntil = 0; // last cycle EX is held by a draining syscall (in-order: nobody enters EX before)
     let syscallStalls = 0;
-    let nextIf = 1;
+    let nextIf = 1; // last cycle of the next instruction in IF (it enters ID in the following one)
+    let nextFetch = 1; // cycle in which it is fetched: earlier when it has to wait in IF
     let maxCycle = 0;
     let rawStalls = 0;
     let wawStalls = 0;
@@ -308,6 +368,7 @@ export function schedulePipeline(
 
     for (const instr of instrs) {
         pcs.add(instr.pc);
+        const fetchCycle = nextFetch;
         const ifCycle = nextIf;
         const idCycle = ifCycle + 1;
         let exStart = idCycle + 1;
@@ -337,6 +398,7 @@ export function schedulePipeline(
         }
         if (rawReady > exStart) {
             rawStalls += rawReady - exStart;
+            lose("RAW", exStart, rawReady);
             exStart = rawReady;
             stallKind = "RAW";
             waitFor = rawReg;
@@ -345,6 +407,7 @@ export function schedulePipeline(
         // EX still held by an older draining syscall (ecallDrain): wait in ID.
         if (exBusyUntil >= exStart) {
             syscallStalls += exBusyUntil + 1 - exStart;
+            lose("Sys", exStart, exBusyUntil + 1);
             exStart = exBusyUntil + 1;
             stallKind = "Sys";
             waitFor = "ecall";
@@ -353,6 +416,7 @@ export function schedulePipeline(
         // Structural hazard: non-pipelined divider busy.
         if (instr.unit === "div" && divFreeAt > exStart) {
             structStalls += divFreeAt - exStart;
+            lose("Str", exStart, divFreeAt);
             exStart = divFreeAt;
             stallKind = "Str";
             waitFor = "divider";
@@ -370,6 +434,7 @@ export function schedulePipeline(
             const minExStart = prev - lat; // so this WB (exStart+lat+1) > prev
             if (minExStart > exStart) {
                 wawStalls += minExStart - exStart;
+                lose("WAW", exStart, minExStart);
                 exStart = minExStart;
                 stallKind = "WAW";
                 waitFor = w;
@@ -393,6 +458,7 @@ export function schedulePipeline(
             if (sysWait) {
                 const held = sysWait.wb + 1 - exStart; // cycles EX is held beyond its own
                 syscallStalls += held;
+                lose("Sys", exEnd + 1, exEnd + held + 1);
                 exEnd += held;
                 exBusyUntil = exEnd;
             }
@@ -402,6 +468,7 @@ export function schedulePipeline(
         let wbCycle = memCycle + 1;
         while (wbBusy.has(wbCycle)) {
             structStalls += 1;
+            lose("Str", wbCycle, wbCycle + 1);
             wbCycle += 1;
         }
         wbBusy.add(wbCycle);
@@ -446,10 +513,11 @@ export function schedulePipeline(
         }
 
         // Build the row cells.
-        const cells: PipeCell[] = [
-            { cycle: ifCycle, stage: "IF", stalled: false },
-            { cycle: idCycle, stage: "ID", stalled: false },
-        ];
+        const cells: PipeCell[] = [{ cycle: fetchCycle, stage: "IF", stalled: false }];
+        for (let c = fetchCycle + 1; c <= ifCycle; c++) {
+            cells.push({ cycle: c, stage: "IF", stalled: false, held: true });
+        }
+        cells.push({ cycle: idCycle, stage: "ID", stalled: false });
         for (let c = idCycle + 1; c < exStart; c++) {
             cells.push({ cycle: c, stage: "", stalled: true, stallKind: stallKind ?? "RAW", waitFor, readyCycle });
         }
@@ -469,12 +537,20 @@ export function schedulePipeline(
         }
         cells.push({ cycle: wbCycle, stage: "WB", stalled: false });
 
-        rows.push({ instr, cells, firstCycle: ifCycle, lastCycle: wbCycle });
+        rows.push({
+            instr,
+            cells,
+            firstCycle: fetchCycle,
+            lastCycle: wbCycle,
+            resultStage: instr.isLoad ? "MEM" : (stages[stages.length - 1] ?? "EX"),
+            resultCycle: instr.isLoad ? memCycle : exEnd,
+        });
         maxCycle = Math.max(maxCycle, wbCycle);
 
         // Next fetch: propagate stalls upstream (younger instr waits in IF while
         // this one stalls in ID), then apply the branch penalty (resolved in EX).
         let nf = Math.max(ifCycle + 1, exStart - 1);
+        nextFetch = idCycle; // IF is free as soon as this instruction enters ID
         if (instr.isBranch) {
             // taken-branch penalty = stage where the branch is resolved (predict-not-taken):
             // ID→1, EX→2, MEM→3 (P&H COD). Default "ID" = 1, the textbook optimized pipeline.
@@ -493,7 +569,14 @@ export function schedulePipeline(
             if (penalty > 0) {
                 if (mispred) branchMispredStalls += penalty;
                 else branchTakenStalls += penalty;
+                lose(mispred ? "mispredicted" : "taken", nf, nf + penalty);
                 nf += penalty;
+                nextFetch = nf; // the right path is fetched once the branch is resolved
+                // The instructions of the wrong path follow the branch until then. (Nothing is drawn with
+                // a delay slot: the engine does not execute it, so its place in the stream is empty.)
+                if (!cfg.delaySlot) {
+                    flushed.push(...wrongPath(instr.index, mispred ? "target" : "next", idCycle, exStart, nf - 1));
+                }
             }
         }
         nextIf = nf;
@@ -514,5 +597,5 @@ export function schedulePipeline(
         syscallStalls,
         codeSize: pcs.size,
     };
-    return { rows, stats, maxCycle, forwards, nextIf };
+    return { rows, stats, maxCycle, forwards, nextIf: nextFetch, flushed, stallEvents };
 }
