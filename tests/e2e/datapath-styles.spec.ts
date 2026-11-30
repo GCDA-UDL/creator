@@ -100,9 +100,28 @@ test.describe("Datapath drawing styles (CREATOR / Ripes)", () => {
         await page.getByRole("button", { name: "Cycles", exact: true }).click();
         await expect(page.locator(".cyc-grid")).toBeVisible();
         await page.getByRole("button", { name: /Pipeline config/ }).click();
-        await expect(page.locator(".cyc-settings select")).toHaveValue("EX");
+        await expect(page.locator(".cyc-settings select.cyc-branch")).toHaveValue("EX");
         await expect(page.locator(".cyc-settings input[type=number]").first()).toHaveValue("1");
         await expect(page.locator(".cyc-preset", { hasText: "Ripes (RV5S)" })).toBeVisible();
         await expect(page.locator(".cyc-stats")).toContainText("Syscall stalls");
+    });
+});
+
+test.describe("Interface language", () => {
+    test.use({ locale: "en-US" });
+
+    test("an English browser gets English labels; the choice is kept and shared by both views", async ({ page }) => {
+        await selectArchitecture(page, "RISC-V (RV32IMFD)");
+        await openSchematic(page);
+        await expect(page.locator(".dp-branchinfo")).toContainText("Branch resolved in");
+        await page.getByRole("button", { name: "Display" }).click();
+        await page.locator("select.dp-lang").selectOption("es");
+        await expect(page.locator(".dp-branchinfo")).toContainText("Salto resuelto en");
+        await page.getByRole("button", { name: "Cycles", exact: true }).click();
+        await page.getByRole("button", { name: /Pipeline config/ }).click();
+        await expect(page.locator(".cyc-settings")).toContainText("Branch resuelto en");
+        await selectArchitecture(page, "RISC-V (RV32IMFD)"); // reload: the choice persists
+        await openSchematic(page);
+        await expect(page.locator(".dp-branchinfo")).toContainText("Salto resuelto en");
     });
 });

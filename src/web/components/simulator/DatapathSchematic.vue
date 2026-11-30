@@ -21,6 +21,7 @@ import {
 } from "@/core/trace/pipelineModel.mts";
 import { PIPELINE_PRESETS, effectivePipelineConfig } from "@/core/trace/pipelinePresets.mts";
 import { CYCLES_CONFIG_EVENT, loadCyclesConfig, saveCyclesConfig } from "./pipelineConfigStore.mts";
+import { LABELS, UI_LANGS, UI_LANG_EVENT, UI_LANG_NAMES, loadUiLang, saveUiLang, type UiLabels, type UiLang } from "./udlLabels.mts";
 
 interface DpSettings {
     labelSize: number;
@@ -92,6 +93,10 @@ export default defineComponent({
             // Pipeline configuration shared with the Cycles view (branch stage, forwarding…).
             cyclesCfg: loadCyclesConfig() as Partial<PipelineConfig>,
             histVersion: 0, // bumped on each executed instruction / reset
+            // Interface language (English / Spanish), shared with the Cycles view.
+            lang: loadUiLang() as UiLang,
+            langs: UI_LANGS,
+            langNames: UI_LANG_NAMES,
         };
     },
     mounted() {
@@ -104,10 +109,12 @@ export default defineComponent({
             /* ignore corrupt settings */
         }
         window.addEventListener(CYCLES_CONFIG_EVENT, this.onCyclesConfig);
+        window.addEventListener(UI_LANG_EVENT, this.onLang);
         (coreEvents as any).on("registers-reset", this.onReset);
     },
     beforeUnmount() {
         window.removeEventListener(CYCLES_CONFIG_EVENT, this.onCyclesConfig);
+        window.removeEventListener(UI_LANG_EVENT, this.onLang);
         (coreEvents as any).off("registers-reset", this.onReset);
     },
     watch: {
@@ -136,6 +143,10 @@ export default defineComponent({
         },
     },
     computed: {
+        /** Labels in the interface language. */
+        tr(): UiLabels {
+            return LABELS[this.lang];
+        },
         spec(): DatapathSpec | null {
             return resolveDatapathSpec(this.plugin, this.customSpec, this.style);
         },
@@ -268,12 +279,12 @@ export default defineComponent({
             const v = this.val[this.destRole];
             return v !== undefined ? "= " + this.fmtVal(v) : "";
         },
-        /** "PC ← target · tomado / no tomado" for branches and jumps. */
+        /** "PC ← target · taken / not taken" for branches and jumps. */
         nextPcLabel(): string {
             const t = this.trace;
             if (!t) return "";
-            if (t.cond === false) return "PC ← " + (t.nextPc ?? "") + " · no tomado";
-            return "PC ← " + (t.branchTarget ?? t.nextPc ?? "") + (t.cond === true ? " · tomado" : "");
+            if (t.cond === false) return "PC ← " + (t.nextPc ?? "") + " · " + this.tr.notTaken;
+            return "PC ← " + (t.branchTarget ?? t.nextPc ?? "") + (t.cond === true ? " · " + this.tr.taken : "");
         },
         /**
          * Has the drawing reached the stage where it resolves branches? If the instruction
@@ -323,6 +334,14 @@ export default defineComponent({
         },
         onReset() {
             this.histVersion++;
+        },
+        /** The language changed here or in the Cycles view. */
+        onLang() {
+            this.lang = loadUiLang();
+        },
+        setLang(lang: string) {
+            saveUiLang(lang as UiLang);
+            this.onLang();
         },
         /** Puts the Cycles view in the Ripes RV5S configuration (branch in EX, 1-cycle units, ecall drain). */
         applyRipesPreset() {
@@ -421,13 +440,13 @@ export default defineComponent({
             <button class="dp-gear" :class="{ active: studentMode }" title="Student mode: click the ? marks to learn each part" @click="studentMode = !studentMode; explain = null">
                 <font-awesome-icon :icon="['fas', 'graduation-cap']" /> Student
             </button>
-            <label v-if="styles.length > 1" class="dp-style" title="Estilo del dibujo: esquema del libro (P&H) o circuito de Ripes (RV5S)">
-                Estilo
+            <label v-if="styles.length > 1" class="dp-style" :title="tr.styleTitle">
+                {{ tr.style }}
                 <select v-model="style">
                     <option v-for="st in styles" :key="st.id" :value="st.id">{{ st.label }}</option>
                 </select>
             </label>
-            <button class="dp-gear" :class="{ active: showControl }" title="Mostrar las señales de control (RegWrite, ALUSrc, …) que genera la unidad de control" @click="showControl = !showControl">
+            <button class="dp-gear" :class="{ active: showControl }" :title="tr.controlTitle" @click="showControl = !showControl">
                 <font-awesome-icon :icon="['fas', 'sliders']" /> Control
             </button>
         </div>
@@ -438,31 +457,31 @@ export default defineComponent({
             <span v-for="c in controlSignals" :key="c.name" class="dp-sig" :class="{ on: c.on }">
                 {{ c.name }}<b>{{ c.on ? 1 : 0 }}</b>
             </span>
-            <span class="dp-control-hint">la Unidad de Control las genera en ID a partir del opcode/formato; gobiernan MUX, ALU y memorias</span>
+            <span class="dp-control-hint">{{ tr.controlHint }}</span>
         </div>
 
         <!-- Where this drawing resolves branches vs. the Cycles model (they are independent knobs) -->
         <div v-if="spec && spec.branchStage" class="dp-branchinfo">
-            <span class="dp-bi-lbl">Salto resuelto en</span>
+            <span class="dp-bi-lbl">{{ tr.branchStage }}</span>
             <b class="dp-bi-stage">{{ spec.branchStage }}</b>
-            <span class="dp-bi-hint">en este esquema</span>
-            <span v-if="branchMismatch" class="dp-bi-mismatch" title="El modelo de ciclos (vista Cycles) resuelve el salto en otra etapa: cambia su preset o el estilo del dibujo para que coincidan">
-                · el modelo de ciclos usa <b>{{ cyclesBranchStage }}</b>
+            <span class="dp-bi-hint">{{ tr.branchStageHint }}</span>
+            <span v-if="branchMismatch" class="dp-bi-mismatch" :title="tr.branchMismatchTitle">
+                {{ tr.branchMismatch }} <b>{{ cyclesBranchStage }}</b>
             </span>
-            <button v-if="spec.style === 'ripes'" class="dp-pbtn dp-ripes-preset" title="Configura la vista Cycles como el procesador RV5S de Ripes: salto en EX, unidades de 1 ciclo, ecall drena el pipeline" @click="applyRipesPreset">
-                Aplicar preset de ciclos "Ripes (RV5S)"
+            <button v-if="spec.style === 'ripes'" class="dp-pbtn dp-ripes-preset" :title="tr.ripesPresetTitle" @click="applyRipesPreset">
+                {{ tr.ripesPreset }}
             </button>
         </div>
 
         <!-- Phase stepper: walk the current instruction's phases IF→ID→EX→MEM→WB -->
         <div v-if="spec && trace" class="dp-phase">
-            <span class="dp-phase-lbl">Fase</span>
-            <button class="dp-pbtn" :disabled="!allPhases && phaseCursor <= 1" title="Primera fase (IF)" @click="phaseToStart">⏮</button>
-            <button class="dp-pbtn" :disabled="allPhases || phaseCursor <= 1" title="Fase anterior" @click="stepPhase(-1)">◀</button>
-            <span class="dp-phase-now">{{ allPhases ? "todas" : currentPhase + " · " + phaseCursor + "/" + phaseCount }}</span>
-            <button class="dp-pbtn" :disabled="allPhases || phaseCursor >= phaseCount" title="Fase siguiente" @click="stepPhase(1)">▶</button>
-            <button class="dp-pbtn dp-clive" :class="{ active: allPhases }" title="Mostrar todas las fases a la vez (vista mono-ciclo)" @click="showAllPhases">Todo</button>
-            <span class="dp-phase-hint">mono-ciclo: las fases ocurren en 1 ciclo; ▶ recorre fetch→decode→execute→mem→write-back de esta instrucción</span>
+            <span class="dp-phase-lbl">{{ tr.phase }}</span>
+            <button class="dp-pbtn" :disabled="!allPhases && phaseCursor <= 1" :title="tr.phaseFirst" @click="phaseToStart">⏮</button>
+            <button class="dp-pbtn" :disabled="allPhases || phaseCursor <= 1" :title="tr.phasePrev" @click="stepPhase(-1)">◀</button>
+            <span class="dp-phase-now">{{ allPhases ? tr.phaseAllNow : currentPhase + " · " + phaseCursor + "/" + phaseCount }}</span>
+            <button class="dp-pbtn" :disabled="allPhases || phaseCursor >= phaseCount" :title="tr.phaseNext" @click="stepPhase(1)">▶</button>
+            <button class="dp-pbtn dp-clive" :class="{ active: allPhases }" :title="tr.phaseAllTitle" @click="showAllPhases">{{ tr.phaseAll }}</button>
+            <span class="dp-phase-hint">{{ tr.phaseHint }}</span>
         </div>
 
         <!-- Student-mode help box -->
@@ -511,6 +530,10 @@ export default defineComponent({
                 </select>
                 <label class="dp-chk"><input type="checkbox" v-model="settings.showValues" /> Values</label>
                 <label class="dp-chk"><input type="checkbox" v-model="settings.showWires" /> Wires</label>
+                <label>{{ tr.language }}</label>
+                <select class="dp-lang" :value="lang" @change="setLang(($event.target as HTMLSelectElement).value)">
+                    <option v-for="l in langs" :key="l" :value="l">{{ langNames[l] }}</option>
+                </select>
                 <button class="dp-reset" @click="resetSettings">Reset</button>
             </div>
         </div>
@@ -575,8 +598,8 @@ export default defineComponent({
                 <text v-if="spec.aluResult && exReached && aluLabel" :x="spec.aluResult.x" :y="spec.aluResult.y" class="note val">{{ aluLabel }}</text>
                 <text v-if="spec.muxSrc && trace" :x="spec.muxSrc.x" :y="spec.muxSrc.y" class="note val">{{ aluSrc ? 'imm' : spec.srcRegRole }}</text>
                 <!-- step-by-step values: memory address/datum (MEM), branch condition (EX), next PC (branch stage) -->
-                <text v-if="spec.memAddr && trace && trace.memAddress !== undefined && act('MEM')" :x="spec.memAddr.x" :y="spec.memAddr.y" class="note val">dir = {{ trace.memAddress }}</text>
-                <text v-if="spec.memData && trace && trace.memValue !== undefined && act('MEM')" :x="spec.memData.x" :y="spec.memData.y" class="note val">dato = {{ fmtVal(trace.memValue) }}</text>
+                <text v-if="spec.memAddr && trace && trace.memAddress !== undefined && act('MEM')" :x="spec.memAddr.x" :y="spec.memAddr.y" class="note val">{{ tr.memAddr }} = {{ trace.memAddress }}</text>
+                <text v-if="spec.memData && trace && trace.memValue !== undefined && act('MEM')" :x="spec.memData.x" :y="spec.memData.y" class="note val">{{ tr.memData }} = {{ fmtVal(trace.memValue) }}</text>
                 <text v-if="spec.cond && trace && trace.cond !== undefined && exReached" :x="spec.cond.x" :y="spec.cond.y" class="note val">cond = {{ trace.cond ? 1 : 0 }}</text>
                 <text v-if="spec.nextPc && trace && trace.branchTarget !== undefined && branchResolved" :x="spec.nextPc.x" :y="spec.nextPc.y" class="note val">{{ nextPcLabel }}</text>
             </template>
