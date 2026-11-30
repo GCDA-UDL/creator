@@ -71,6 +71,20 @@
 
 
 <div align="center">
+  <h2 align="center">UdL build</h2>
+</div>
+
+Universitat de Lleida build of CREATOR, used in the course *Estructura de Computadors 2* (EC2): **https://gcda-udl.github.io/creator/**
+
+- Published by `.github/workflows/pages-udl.yml` from the branch `udl/integration`, which is also the source of the running version (LGPL-3.0).
+- Adds the **Datapath** tab: step-by-step datapath with format, phases, control signals and values, pipeline cycles, cache, coherence and virtual memory views, and the **Lab** tab with simulated peripherals. See `src/web/components/simulator/datapath/README.md` and `tests/manual/`.
+- Does not load the upstream usage statistics (Google Analytics and Looker Studio).
+
+This work has been granted by the Ministerio de Ciencia, Innovación y Universidades (MICIU) AEI/10.13039/501100011033 under contract PID2023-146193OB-I00. This work has also been supported by the Universitat de Lleida through the teaching innovation project EPS_9 (2026 call for teaching innovation projects, Vicerectorat de Docència).
+
+
+
+<div align="center">
  
   <h2 align="center">Hardware Integration</h2>
 
