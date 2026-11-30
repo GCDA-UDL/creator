@@ -11,6 +11,15 @@
  *    with data it already has, and `emitDatapathTrace()` to publish it.
  *  - Functional view, NOT a temporal/pipeline model (that is the T4 module).
  *
+ * What the trace must let a student see, step by step (EC2 review, 2026-11-13):
+ *  - format, stages and control signals follow the MNEMONIC (P&H COD ch. 4), not
+ *    CREATOR's coarse instruction categories: `addi` is I-type with ALUSrc = 1, `sw`
+ *    is S-type, loads/stores go through MEM, stores and branches have no write-back;
+ *  - source operand values are the ones read BEFORE the instruction executed
+ *    (`addi t0, t0, 1` shows rs1 = old value, rd = new value);
+ *  - the "how": effective address and datum of a memory access, next PC, branch
+ *    target and condition, and RTL micro-operations carrying those values.
+ *
  * Licence: LGPL-3.0 (same as CREATOR).
  */
 
@@ -57,7 +66,7 @@ export interface DatapathTrace {
     asm: string;
     /** Instruction category (matches stats.mts types). */
     type: string;
-    /** Decoded base format (R/I/S/B/U/J…). */
+    /** Decoded base format (R/I/S/B/U/J…), derived from the mnemonic. */
     format: RvFormat;
     /** Ordered micro-operations (IF → … → WB). */
     microops: MicroOp[];
@@ -65,12 +74,30 @@ export interface DatapathTrace {
     branchTaken?: boolean;
     /** Exception/trap raised by the instruction, if any. */
     exception?: string;
-    /** Active control signals for the instruction (RegWrite, ALUSrc, …). */
+    /** Active control signals for the instruction (RegWrite, ALUSrc, …), P&H style. */
     signals?: Record<string, number | string>;
     /** Named operands by role for display, e.g. { rd: "x14", rs1: "x5", imm: "10" }. */
     operands?: Record<string, string>;
-    /** Runtime values held by register operands, by role (post-step). */
+    /**
+     * Register operand values by role as the datapath used them: source roles hold
+     * the value read BEFORE executing, the destination role the value written back.
+     */
     operandValues?: Record<string, string>;
+    /** Register operand values read BEFORE / AFTER executing (by role), when known. */
+    operandValuesBefore?: Record<string, string>;
+    operandValuesAfter?: Record<string, string>;
+    /** Role of the destination register operand (rd, or rt on MIPS), if one is written. */
+    dest?: string;
+    /** PC after the instruction (hex). */
+    nextPc?: string;
+    /** Effective address of a load/store (hex) and the datum read/written (decimal). */
+    memAddress?: string;
+    memValue?: string;
+    /** Value at the ALU output: the result for ALU ops (decimal), the address for loads/stores (hex). */
+    aluResult?: string;
+    /** Branch/jump target (hex) and the evaluated branch condition (conditional branches). */
+    branchTarget?: string;
+    cond?: boolean;
     /** Execution unit the instruction uses (drives which EX block lights up). */
     unit?: "alu" | "mul" | "fpu";
     /** ISA extensions available in the loaded architecture (I, M, F, D, …). */
@@ -81,8 +108,9 @@ export interface DatapathTrace {
 export const DATAPATH_TRACE_EVENT = "datapath-trace" as const;
 
 /**
- * Default control-signal template per RISC-V format. Starting point; refined
- * per-opcode as the datapath UI matures. Values are illustrative defaults.
+ * Default control-signal template per RISC-V format (illustrative). Kept for
+ * compatibility; the trace now carries the P&H signals derived from the mnemonic
+ * (`deriveControlSignals`), which is what the UI must use.
  */
 export const signalMap: Record<RvFormat, Record<string, 0 | 1>> = {
     R: { RegWrite: 1, ALUSrc: 0, MemRead: 0, MemWrite: 0, Branch: 0, MemToReg: 0 },
@@ -95,7 +123,7 @@ export const signalMap: Record<RvFormat, Record<string, 0 | 1>> = {
     UNKNOWN: { RegWrite: 0, ALUSrc: 0, MemRead: 0, MemWrite: 0, Branch: 0, MemToReg: 0 },
 };
 
-/** Maps a CREATOR instruction category (stats type) to a base RISC-V format. */
+/** Maps a CREATOR instruction category (stats type) to a base RISC-V format (coarse fallback). */
 export function formatFromType(type: string): RvFormat {
     switch (type) {
         case "Arithmetic integer":
@@ -134,9 +162,14 @@ const C_SYS = /^(ecall|ebreak|fence|csr|wfi|mret|sret|uret|nop)/;
 const C_LOAD = /^(l[bhwd]u?|lwu|ld|lr\.?|fl[wd])$/;
 const C_STORE = /^(s[bhwd]|sd|sc\.?|fs[wd])$/;
 const C_JUMP = /^(jal|jalr|j|jr|ret|call|tail)$/;
+const C_JAL = /^(jal|j|call|tail)$/;
+const C_JALR = /^(jalr|jr|ret)$/;
 const C_BRANCH = /^b(eq|ne|lt|ge|ltu|geu|eqz|nez|lez|gez|ltz|gtz|gt|le|gtu|leu)?$/;
 const C_UPPER = /^(lui|auipc)$/;
 const C_IIMM = /^(addi|addiw|andi|ori|xori|slti|sltiu|slli|srli|srai|slliw|srliw|sraiw|li|mv|not|seqz|snez|sltz|sgtz)$/;
+const C_MIPS_IIMM = /^(addi|addiu|andi|ori|xori|slti|sltiu|lui)$/;
+
+const mnemonicOf = (asm: string): string => (asm ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
 
 /**
  * Derives the canonical P&H control signals for an instruction from its MNEMONIC,
@@ -146,7 +179,7 @@ const C_IIMM = /^(addi|addiw|andi|ori|xori|slti|sltiu|slli|srli|srai|slliw|srliw
  * faithful to Patterson & Hennessy COD ch.4.
  */
 export function deriveControlSignals(asm: string): ControlSignals {
-    const m = (asm ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+    const m = mnemonicOf(asm);
     const z: ControlSignals = { RegWrite: 0, ALUSrc: 0, MemRead: 0, MemWrite: 0, MemToReg: 0, Branch: 0 };
     if (m === "" || C_SYS.test(m)) return z;
     if (C_LOAD.test(m)) return { RegWrite: 1, ALUSrc: 1, MemRead: 1, MemWrite: 0, MemToReg: 1, Branch: 0 };
@@ -158,43 +191,83 @@ export function deriveControlSignals(asm: string): ControlSignals {
     return { RegWrite: 1, ALUSrc: 0, MemRead: 0, MemWrite: 0, MemToReg: 0, Branch: 0 };
 }
 
+/**
+ * Instruction format derived from the MNEMONIC (the decoder emits base instructions,
+ * pseudo-instructions are already expanded). RISC-V: R/I/S/B/U/J/SYS; MIPS (plugin
+ * "mips"): R/I/J. Unknown mnemonics fall back to R (register-register).
+ */
+export function formatFromMnemonic(asm: string, plugin?: string): RvFormat {
+    const m = mnemonicOf(asm);
+    if (m === "") return "UNKNOWN";
+    if (C_SYS.test(m)) return "SYS";
+    if ((plugin ?? "").toLowerCase() === "mips") {
+        if (/^(j|jal)$/.test(m)) return "J";
+        if (C_LOAD.test(m) || C_STORE.test(m) || C_BRANCH.test(m) || C_MIPS_IIMM.test(m)) return "I";
+        return "R";
+    }
+    if (C_LOAD.test(m)) return "I";
+    if (C_STORE.test(m)) return "S";
+    if (C_BRANCH.test(m)) return "B";
+    if (C_JAL.test(m)) return "J";
+    if (C_JALR.test(m)) return "I";
+    if (C_UPPER.test(m)) return "U";
+    if (C_IIMM.test(m)) return "I";
+    return "R";
+}
+
+/** A decoded operand field as the engine passes it (name/type/value). */
+export interface TraceField {
+    name?: string;
+    type?: string;
+    value?: unknown;
+}
+
 /** Minimal data the engine passes in (all already available in executor.mjs). */
 export interface TraceInput {
     pc: bigint | string;
     instructionHex: string;
     asm: string;
     type: string;
-    /** Optional explicit format; otherwise derived from `type`. */
+    /** Optional explicit format; otherwise derived from the mnemonic (then from `type`). */
     format?: RvFormat;
     reads?: DataRef[];
     writes?: DataRef[];
     branchTaken?: boolean;
     exception?: string;
     /** Decoded named fields from the engine (name/type/value). */
-    fields?: { name?: string; type?: string; value?: unknown }[];
+    fields?: TraceField[];
     /** ISA extensions available in the loaded architecture (I, M, F, D, …). */
     extensions?: string[];
+    /** Architecture plugin (riscv, mips…): selects the format family and operand roles. */
+    plugin?: string;
+    /** Word size in bits (addresses/values are masked to it); default 32. */
+    wordSize?: number;
+    /** Register operand values (by role) read BEFORE executing the instruction. */
+    valuesBefore?: Record<string, string>;
+    /** Register operand values (by role) read AFTER executing the instruction. */
+    valuesAfter?: Record<string, string>;
+    /** PC after the instruction executed. */
+    nextPc?: bigint | string;
 }
 
 /** Derives which execution unit an instruction exercises (ALU / multiplier / FPU). */
 function unitFor(type: string, asm: string): "alu" | "mul" | "fpu" {
     if (type.includes("floating point")) return "fpu";
-    const mnemonic = asm.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+    const mnemonic = mnemonicOf(asm);
     if (/^(mul|mulh|mulhsu|mulhu|div|divu|rem|remu)/.test(mnemonic)) return "mul";
     return "alu";
 }
 
-const toHex = (v: bigint | string): string =>
-    typeof v === "bigint" ? "0x" + v.toString(16) : v;
+const toHex = (v: bigint | string): string => (typeof v === "bigint" ? "0x" + v.toString(16) : v);
+
+const REG_FIELD_TYPES = ["INT-Reg", "Ctrl-Reg", "SFP-Reg", "DFP-Reg"];
 
 /**
  * Builds a { role: rendered } operand map (rd/rs1/rs2/imm) from decoded fields.
  * The engine already decodes register operands to their ISA name (e.g. "x0",
  * "t0", "$5"), so the decoded value is shown verbatim.
  */
-function buildOperands(
-    fields?: { name?: string; type?: string; value?: unknown }[],
-): Record<string, string> {
+function buildOperands(fields?: TraceField[]): Record<string, string> {
     const out: Record<string, string> = {};
     for (const f of fields ?? []) {
         if (!f.name) continue;
@@ -208,7 +281,7 @@ function regValue(lookupName: string): string | undefined {
     try {
         const r = crex_findReg(lookupName);
         if (!r.match) return undefined;
-        const raw = (REGISTERS as any)[r.indexComp].registers[r.indexElem].value;
+        const raw = (REGISTERS as unknown as { registers: { value: unknown }[] }[])[r.indexComp].registers[r.indexElem].value;
         return raw === undefined || raw === null ? undefined : String(raw);
     } catch {
         return undefined;
@@ -216,18 +289,15 @@ function regValue(lookupName: string): string | undefined {
 }
 
 /**
- * Builds a { role: runtime value } map for register operands (rd/rs1/rs2…).
- * Read post-step, so `rd` reflects the just-computed result (e.g. the ALU output).
+ * Reads the CURRENT value of every register operand (by role: rd/rs1/rs2/rs/rt…).
+ * The engine calls it right before executing (values that enter the datapath) and
+ * right after (values written back). Read-only; never throws.
  */
-function buildOperandValues(
-    fields?: { name?: string; type?: string; value?: unknown }[],
-): Record<string, string> {
+export function snapshotOperandValues(fields?: TraceField[]): Record<string, string> {
     const out: Record<string, string> = {};
     for (const f of fields ?? []) {
         if (!f.name) continue;
-        if (!["INT-Reg", "Ctrl-Reg", "SFP-Reg", "DFP-Reg"].includes(f.type ?? "")) {
-            continue;
-        }
+        if (!REG_FIELD_TYPES.includes(f.type ?? "")) continue;
         // The decoded value is already the register name (e.g. "x0", "t0").
         const v = regValue(String(f.value));
         if (v !== undefined) out[f.name] = v;
@@ -235,55 +305,189 @@ function buildOperandValues(
     return out;
 }
 
+/** Parses a decimal/hex string (or bigint) into a bigint; undefined when not numeric. */
+function toBig(v: unknown): bigint | undefined {
+    if (typeof v === "bigint") return v;
+    if (typeof v === "number" && Number.isFinite(v)) return BigInt(Math.trunc(v));
+    if (typeof v !== "string") return undefined;
+    const s = v.trim();
+    if (!/^[-+]?(0x[0-9a-f]+|\d+)$/i.test(s)) return undefined;
+    try {
+        return BigInt(s);
+    } catch {
+        return undefined;
+    }
+}
+
+/** Masks to the word size and formats as "0x…" (lower case, no padding). */
+function hexWord(v: bigint, wordSize: number): string {
+    const mask = (1n << BigInt(wordSize)) - 1n;
+    return "0x" + (v & mask).toString(16);
+}
+
+/** For the RTL texts: small values in decimal, large ones (addresses, two's-complement negatives) in hex. */
+function fmtNum(v: string | undefined): string {
+    if (v === undefined) return "?";
+    if (!/^\d+$/.test(v)) return v;
+    const n = BigInt(v);
+    return n < 4096n ? v : "0x" + n.toString(16);
+}
+
+/** Immediate operand of the instruction (decimal string from the decoder), if any. */
+function immOf(operands: Record<string, string>): bigint | undefined {
+    for (const k of ["imm", "offset", "inm"]) {
+        const v = toBig(operands[k]);
+        if (v !== undefined) return v;
+    }
+    return undefined;
+}
+
 /**
  * Builds a DatapathTrace from the data available at fetch-decode-execute time.
- * Generates a default F-D-E-M-WB micro-op skeleton; per-opcode refinement can
- * extend `microops` later without changing this signature.
+ * Format, stages and control signals come from the mnemonic; operand values from
+ * the pre/post snapshots when the engine provides them (otherwise read now).
  */
 export function buildDatapathTrace(input: TraceInput): DatapathTrace {
-    const format = input.format ?? formatFromType(input.type);
-    const signals = signalMap[format] ?? signalMap.UNKNOWN;
+    const asm = input.asm ?? "";
+    const m = mnemonicOf(asm);
+    const plugin = (input.plugin ?? "").toLowerCase();
+    const isMips = plugin === "mips";
+    const wordSize = input.wordSize ?? 32;
+    const format: RvFormat = input.format ?? (m ? formatFromMnemonic(asm, plugin) : formatFromType(input.type));
+    const sig = deriveControlSignals(asm);
+    const signals: Record<string, number | string> = { ...sig };
+    const pcBig = toBig(input.pc);
     const pc = toHex(input.pc);
     const operands = buildOperands(input.fields);
-    const operandValues = buildOperandValues(input.fields);
-    const rd = operands.rd ?? "rd";
-    const src2 = signals.ALUSrc ? operands.imm ?? "imm" : operands.rs2 ?? "rs2";
+    const isLoad = C_LOAD.test(m);
+    const isStore = C_STORE.test(m);
+    const isBranch = C_BRANCH.test(m);
+    const isJal = C_JAL.test(m);
+    const isJalr = C_JALR.test(m);
+    const isSys = m === "" || C_SYS.test(m);
+    const isUpper = C_UPPER.test(m);
 
-    // Infer whether a branch/jump diverted control flow (RV32: fixed 4-byte stride).
-    let branchTaken = input.branchTaken;
-    if (branchTaken === undefined && (format === "B" || format === "J")) {
+    // ---- operand values: sources BEFORE, destination AFTER --------------------------
+    const before = input.valuesBefore;
+    const after = input.valuesAfter ?? (before === undefined ? snapshotOperandValues(input.fields) : undefined);
+    let destRole: string | undefined;
+    if (sig.RegWrite) {
+        if (operands.rd !== undefined) destRole = "rd";
+        else if (operands.rt !== undefined) destRole = "rt"; // MIPS I-type / loads write rt
+    }
+    const operandValues: Record<string, string> = { ...(before ?? after ?? {}) };
+    if (destRole !== undefined && after?.[destRole] !== undefined) operandValues[destRole] = after[destRole];
+
+    // ---- next PC, branch target and condition ---------------------------------------
+    const nextBig = input.nextPc !== undefined ? toBig(input.nextPc) : (() => {
         try {
-            const pcNum =
-                typeof input.pc === "bigint" ? input.pc : BigInt(input.pc);
-            branchTaken = BigInt(getPC()) !== pcNum + 4n;
+            return BigInt(getPC());
         } catch {
-            /* leave undefined */
+            return undefined;
         }
+    })();
+    const nextPc = nextBig !== undefined ? hexWord(nextBig, wordSize) : undefined;
+    const stride = 4n; // RV32/MIPS fixed-size instructions
+    let branchTaken = input.branchTaken;
+    if (branchTaken === undefined && (isBranch || isJal || isJalr) && pcBig !== undefined && nextBig !== undefined) {
+        branchTaken = nextBig !== pcBig + stride;
     }
+    const imm = immOf(operands);
+    const baseRole = isMips ? "rs" : "rs1";
+    const base = toBig(before?.[baseRole] ?? after?.[baseRole]);
+    let branchTarget: string | undefined;
+    if ((isBranch || isJal) && pcBig !== undefined && imm !== undefined && !isMips) {
+        branchTarget = hexWord(pcBig + imm, wordSize);
+    } else if (isJalr && base !== undefined && imm !== undefined) {
+        branchTarget = hexWord((base + imm) & ~1n, wordSize);
+    } else if ((isBranch || isJal || isJalr) && branchTaken && nextPc !== undefined) {
+        branchTarget = nextPc;
+    }
+    const cond = isBranch ? branchTaken : undefined;
 
-    const microops: MicroOp[] = [
-        { stage: "IF", rtl: `IR ← Mem[PC]; PC ← PC + 4`, reads: [{ kind: "pc", id: "pc", value: pc }] },
-        { stage: "ID", rtl: `decode ${input.asm}`, reads: input.reads, signals },
-        { stage: "EX", rtl: `ALU ← ${operands.rs1 ?? "rs1"} op ${src2}`, signals },
-    ];
-    if (signals.MemRead || signals.MemWrite) {
-        microops.push({ stage: "MEM", rtl: signals.MemWrite ? `Mem[ALU] ← ${operands.rs2 ?? "rs2"}` : "MDR ← Mem[ALU]" });
+    // ---- memory access: effective address and datum --------------------------------
+    let memAddress: string | undefined;
+    let memValue: string | undefined;
+    if ((isLoad || isStore) && base !== undefined) {
+        memAddress = hexWord(base + (imm ?? 0n), wordSize);
     }
-    if (signals.RegWrite) {
-        microops.push({ stage: "WB", rtl: `Reg[${rd}] ← result`, writes: input.writes });
+    const dataRole = isMips ? "rt" : "rs2";
+    if (isLoad && destRole !== undefined) memValue = after?.[destRole];
+    if (isStore) memValue = before?.[dataRole] ?? after?.[dataRole];
+
+    // ---- ALU output ---------------------------------------------------------------
+    let aluResult: string | undefined;
+    if (isLoad || isStore) aluResult = memAddress;
+    else if (!isBranch && !isJal && !isJalr && !isSys && destRole !== undefined) aluResult = after?.[destRole];
+
+    // ---- micro-operations (RTL with values) -------------------------------------------
+    const src1 = operands[baseRole] ?? baseRole;
+    const v = (role: string): string => fmtNum(before?.[role] ?? after?.[role]);
+    const named = (role: string): string => `${operands[role] ?? role}(${v(role)})`;
+    const seqPc = pcBig !== undefined ? hexWord(pcBig + stride, wordSize) : "PC + 4";
+    const microops: MicroOp[] = [
+        { stage: "IF", rtl: `IR ← Mem[${pc}]; PC ← ${seqPc}`, reads: [{ kind: "pc", id: "pc", value: pc }] },
+        { stage: "ID", rtl: `decode ${asm}`, reads: input.reads, signals },
+    ];
+    const src2Role = isMips ? "rt" : "rs2";
+    const src2 = sig.ALUSrc ? `${imm ?? operands.imm ?? "imm"}` : named(src2Role);
+    if (isSys) {
+        microops.push({ stage: "EX", rtl: m === "ecall" ? "trap → runtime environment (service in a7)" : `${m}: trap / system operation`, signals });
+    } else if (isLoad || isStore) {
+        microops.push({ stage: "EX", rtl: `ALU ← ${named(baseRole)} + ${imm ?? 0n} = ${memAddress ?? "?"}`, signals });
+    } else if (isBranch) {
+        let condTxt = "?";
+        if (cond !== undefined) condTxt = cond ? "1" : "0";
+        microops.push({ stage: "EX", rtl: `${m} ${named(baseRole)}, ${named(src2Role)} → cond = ${condTxt}; target ${branchTarget ?? "?"}`, signals });
+    } else if (isJal) {
+        microops.push({ stage: "EX", rtl: `${operands.rd ?? "ra"} ← ${seqPc}; PC ← ${branchTarget ?? "?"}`, signals });
+    } else if (isJalr) {
+        microops.push({ stage: "EX", rtl: `${operands.rd ?? "rd"} ← ${seqPc}; PC ← ${named(baseRole)} + ${imm ?? 0n} = ${branchTarget ?? "?"}`, signals });
+    } else if (isUpper) {
+        const rtl = m === "lui"
+            ? `${operands.rd ?? "rd"} ← ${imm ?? "imm"} << 12 = ${fmtNum(aluResult)}`
+            : `ALU ← PC + (${imm ?? "imm"} << 12) = ${fmtNum(aluResult)}`;
+        microops.push({ stage: "EX", rtl, signals });
+    } else {
+        microops.push({ stage: "EX", rtl: `ALU ← ${operands[baseRole] !== undefined ? named(baseRole) : src1} ${m} ${src2} = ${fmtNum(aluResult)}`, signals });
+    }
+    if (sig.MemRead || sig.MemWrite) {
+        microops.push({
+            stage: "MEM",
+            rtl: sig.MemWrite
+                ? `Mem[${memAddress ?? "ALU"}] ← ${named(dataRole)}`
+                : `MDR ← Mem[${memAddress ?? "ALU"}] = ${fmtNum(memValue)}`,
+        });
+    }
+    if (sig.RegWrite) {
+        const dName = destRole !== undefined ? operands[destRole] : "rd";
+        const dVal = destRole !== undefined ? fmtNum(after?.[destRole]) : undefined;
+        let wbSrc = "ALU";
+        if (sig.MemToReg) wbSrc = "MDR";
+        else if (isJal || isJalr) wbSrc = seqPc; // the link register receives PC + 4
+        microops.push({ stage: "WB", rtl: `Reg[${dName}] ← ${wbSrc}${dVal !== undefined && dVal !== "?" ? " = " + dVal : ""}`, writes: input.writes });
     }
 
     return {
         pc,
         instructionHex: input.instructionHex,
-        asm: input.asm,
+        asm,
         type: input.type,
         format,
         microops,
         signals,
         operands,
         operandValues,
-        unit: unitFor(input.type, input.asm),
+        operandValuesBefore: before,
+        operandValuesAfter: after,
+        dest: destRole,
+        nextPc,
+        memAddress,
+        memValue,
+        aluResult,
+        branchTarget,
+        cond,
+        unit: unitFor(input.type, asm),
         extensions: input.extensions,
         branchTaken,
         exception: input.exception,

@@ -84,10 +84,15 @@ export const riscvSpec: DatapathSpec = {
     ],
     destRoles: ["rd"],
     srcRegRole: "rs2",
-    wb: { x: 852, y: 360 },
+    wb: { x: 640, y: 356 }, // on the write-back bus, so long hex values stay inside the drawing
     aluResult: { x: 556, y: 200 },
     muxSrc: { x: 430, y: 252 },
     branchPath: { points: "540,188 566,92 678,84", x: 568, y: 74 },
+    // step-by-step values: address/datum under DataMem, condition under ZERO?, next PC under the Next-PC MUX
+    memAddr: { x: 628, y: 262 },
+    memData: { x: 628, y: 280 },
+    cond: { x: 470, y: 162 },
+    nextPc: { x: 600, y: 122 },
     units: [
         { id: "mul", extReq: "M", unit: "mul", fillClass: "mul", rect: { x: 470, y: 266, w: 76, h: 26, rx: 3 }, label: "MUL ×÷", labelPos: { x: 508, y: 283 }, ulbl: "M ext", ulblPos: { x: 507, y: 262 }, qmark: { x: 556, y: 279 } },
         { id: "fpu", extReq: "FP", unit: "fpu", fillClass: "fpu", rect: { x: 470, y: 308, w: 76, h: 26, rx: 3 }, label: "FPU", labelPos: { x: 508, y: 325 }, ulbl: "F/D ext", ulblPos: { x: 507, y: 304 }, qmark: { x: 556, y: 321 } },

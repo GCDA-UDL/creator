@@ -190,12 +190,14 @@ Latencias por defecto del modelo: **FP add = 4 (A1..A4)**, **Mul = 7 (M1..M7)**,
 | Ejecutar | Botón **Run** (todo) o **Step** (instrucción a instrucción) |
 | Vista a usar | Pestaña **Datapath** → botón de modo **Cycles** |
 | Avance del cauce | La vista arranca en **ciclo 1** (solo IF). **▶** avanza un ciclo de reloj (el pipeline se llena IF→ID→EX→MEM→WB en diagonal); **⏮** vuelve al ciclo 1; **Live** muestra el cronograma completo. El **Step** de CREATOR ejecuta una instrucción entera (el cauce es más fino → para ver etapa a etapa usa ▶) |
-| Config. por defecto | Forwarding **ON**; **Branch resuelto en ID (1 ciclo, P&H)**; FP add = 4; Mul = 7; Div = 24; BTB **off**; delay slot **off** |
+| Config. por defecto | Forwarding **ON**; **Branch resuelto en ID (1 ciclo, P&H)** — un salto cuyo operando lo escribe la instrucción anterior espera **1** ciclo más, **2** si es un `lw` (P&H §4.8); FP add = 4; Mul = 7 (también `fmul`); Div = 24; BTB **off**; delay slot **off** |
 
 Panel **"Pipeline config"** (botón con engranaje en la barra de la vista Cycles): conmutador
 *Enable forwarding*, campos *FP Add / Multiplier / Division latency*, casillas *Branch Target
 Buffer* y *Delay slot* (esta última **solo MIPS**), el selector **Branch resuelto en** (ID/EX/MEM),
-y los presets **P&H textbook** / **MIPS classic** / **No forwarding** / **Predicted (BTB)**.
+y los presets **P&H textbook** / **MIPS classic** / **No forwarding** / **Predicted (BTB)** /
+**Ripes (RV5S)** (definidos una sola vez en `src/core/trace/pipelinePresets.mts`; la vista
+Schematic usa la misma configuración efectiva).
 El botón **Student** activa el modo estudiante (las burbujas muestran *qué registro* se espera).
 
 > Nota: tras seleccionar la arquitectura, el panel de configuración recuerda el último estado
@@ -262,15 +264,18 @@ por defecto / pulsar **Reset** en el panel). Ejecutar con **Run**, abrir **Datap
 | 5 | Tooltip de la burbuja load-use | Cycles · pasar el ratón sobre la celda azul del paso 4 | Texto tipo *"RAW stall — waiting for t5 (ready in cycle N)"* | El modelo expone `waitFor`/`readyCycle`; coherente con la dependencia RAW concreta |
 | 6 | Multiplicador segmentado M1..M7 | Cycles · rejilla, fila `mul a0,t0,t1` | EX ocupa **7 celdas naranja consecutivas** etiquetadas **M1, M2, …, M7** | Multiplicador segmentado de latencia 7 (H&P apéndice C; latencia por defecto Mul=7) |
 | 7 | Dependiente del `mul` espera a M7 | Cycles · rejilla, fila `addi a1,a0,1` | Varias celdas azules **RAW** hasta que `a0` está listo (fin de M7); su EX arranca después de M7 | RAW sobre resultado de latencia larga; con forwarding el dato llega al final de la última subetapa (fin de EX = M7) |
-| 8 | Salto **tomado** y penalización | Cycles · rejilla, fila `beq t0,t0,done` + tarjetas de estadísticas | La instrucción `addi a2,x0,111` (saltada) **no** aparece; **Branch-taken stalls** sube **1 por salto tomado** (resolución por defecto **ID = 1**) | `beq t0,t0` siempre tomado; predict-not-taken; penalización = etapa de resolución (P&H §4.8–4.9): **ID=1** (por defecto), EX=2, MEM=3. Cambia el selector *Branch resuelto en* y recalcula al instante |
+| 8 | Salto **tomado** y penalización | Cycles · rejilla, fila `beq t0,t0,done` + tarjetas de estadísticas | La instrucción `addi a2,x0,111` (saltada) **no** aparece; **Branch-taken stalls** sube **1 por salto tomado** (resolución por defecto **ID = 1**) | `beq t0,t0` siempre tomado; predict-not-taken; penalización = etapa de resolución (P&H §4.8–4.9): **ID=1** (por defecto), EX=2, MEM=3. Cambia el selector *Branch resuelto en* y recalcula al instante. Aquí `t0` se escribió mucho antes, así que el salto **no** espera a su operando (compárese con V9) |
 | 9 | Contadores de stalls (ON) | Cycles · tarjetas de estadísticas | **WAR stalls = 0**; **WAW stalls = 0**; **RAW stalls ≥ 1** (al menos la del load-use); **Structural = 0** (un solo `mul`, sin segundo `div`) | WAR=0 y WAW=0 por emisión en orden de un solo flujo; RAW del load-use es inevitable (H&P §3.1, P&H §4.7) |
 | 10 | CPI > 1 | Cycles · tarjeta **CPI** (resaltada) | CPI **> 1** *(valor exacto: verificar en la herramienta)* | Burbujas de load-use + espera del `mul` + penalización de salto añaden ciclos sin instrucciones → CPI>1 (P&H §4.5) |
-| 11 | Totales coherentes | Cycles · tarjetas **Cycles**, **Instructions**, **Code size** | `Cycles ≈ Instructions + 4 (vaciado) + Σ(burbujas)` *(verificar valores exactos)*; `CPI = Cycles/Instructions` exacto | Definición de CPI; +4 por las 4 etapas posteriores a IF de la última instrucción |
+| 11 | Totales coherentes | Cycles · tarjetas **Cycles**, **Instructions**, **Distinct instr. executed** (direcciones distintas ejecutadas, no el tamaño del programa) | `Cycles ≈ Instructions + 4 (vaciado) + Σ(burbujas)` *(verificar valores exactos)*; `CPI = Cycles/Instructions` exacto | Definición de CPI; +4 por las 4 etapas posteriores a IF de la última instrucción |
 | 12 | Cursor de ciclo (ventana pipeline) | Cycles · controles **◀ ▶ Live** + fila de cajas IF/ID/EX/MEM/WB | Al avanzar ▶, cada caja muestra qué instrucción está en cada etapa en ese ciclo; en una burbuja la caja **EX/ID** marca *· stall* | Visualiza el solapamiento real ciclo a ciclo; coherente con la rejilla |
 
 > Lectura de la rejilla: cada **fila** es una instrucción ejecutada (etiqueta = el asm), cada
-> **columna** es un ciclo. Las celdas azules ("stall") llevan el tipo **RAW / WAW / WAR / Str**;
-> en modo **Student** muestran el **registro** esperado en lugar del tipo.
+> **columna** es un ciclo. Las celdas azules ("stall") llevan el tipo **RAW / WAW / WAR / Str / Sys**;
+> en modo **Student** muestran el **registro** esperado en lugar del tipo. **Str** cubre dos
+> esperas estructurales: el **divisor** ocupado (la instrucción espera en ID) y el **puerto de
+> escritura** ocupado por una operación más larga (la instrucción queda retenida en MEM un ciclo;
+> el tooltip lo indica).
 
 ---
 
@@ -290,6 +295,7 @@ Confirme el sentido del cambio, no sólo que cambie.
 | V6 | (Opcional) Añadir un segundo `div`/`rem` y subir tráfico al divisor | Aparecen celdas azules **Str** (estructural) en la segunda división | El divisor **no es segmentado**: una 2ª división espera a que se libere → stall estructural (H&P apéndice C). *(verificar en la herramienta — requiere editar el programa)* |
 | V7 | Preset **"Ripes (RV5S)"** | **Branch resuelto en** pasa a **EX**, las tres latencias a **1**, se marca **ecall drena el pipeline** y aparece la tarjeta **Syscall stalls**. En `pipeline_completo.s` el `mul` ocupa un solo ciclo de EX y cada salto tomado cuesta 2 burbujas; el `ecall` final muestra celdas **Sys** tras su EX si la instrucción anterior escribe un registro (p. ej. `li a7, 10`) | Reproduce el procesador *5-Stage RISC-V* de Ripes: salto en EX con operandos forwardeados (`rv5s.h`), ALU de un ciclo para todo, y su hazard unit retiene el `ecall` hasta retirar las escrituras pendientes (`hasEcallHazard`). Con este preset la rejilla de CREATOR coincide **ciclo a ciclo** con Ripes CLI en los 8 programas de `Ripes/tests` (test `ripesParity.spec.ts`) |
 | V8 | Con el preset Ripes, desmarcar **ecall drena el pipeline** | Las celdas **Sys** desaparecen; Cycles baja 2 por cada `ecall` precedido de una escritura; Syscall stalls = 0 | Modelo del libro: `ecall` es una instrucción normal (en hardware real es un *trap*, no un stall). La diferencia Ripes↔P&H queda aislada en un único toggle |
+| V9 | Cargar el ejemplo **"Pipeline 04 · Salto tomado"** con el preset **P&H textbook** y, después, cambiar **Branch resuelto en** a **EX** | Con **ID**: la fila `beq t0,t0,done` muestra **1 celda azul RAW** (etiqueta `t0` en modo Student) antes de su EX —`t0` lo escribe el `addi` inmediatamente anterior— y **Branch-taken stalls = 1**, **RAW stalls = 1**. Con **EX**: la celda RAW **desaparece** y el salto cuesta **2** burbujas | Con el comparador en ID el salto necesita sus operandos una etapa antes que la ALU: **1** burbuja tras una operación ALU dependiente y **2** tras un `lw` (P&H §4.8, "Reducing the Delay of Branches"). Resuelto en EX los operandos llegan por forwarding, como en Ripes. Es el coste oculto de adelantar el salto a ID |
 
 > Comprobación transversal de "recálculo instantáneo": al aplicar V1↔V2 los números de las tarjetas
 > y la rejilla cambian **sin** volver a pulsar Run/Step. Esto valida el supuesto de modelo post-hoc.
@@ -319,6 +325,7 @@ Marque cada casilla y anote si coincide con la teoría.
 - [ ] **(V5)** **BTB** anula la penalización en un salto ya visto tomado (requiere repetición). — ¿Coincide? Sí / No — Notas: ____
 - [ ] **(V6)** **Branch resuelto en** ID/EX/MEM cambia la penalización por salto a 1/2/3 burbujas (por defecto **ID = 1**, P&H). — ¿Coincide? Sí / No — Notas: ____
 - [ ] **(V6)** Un segundo `div` genera stall **estructural (Str)** (divisor no segmentado). — ¿Coincide? Sí / No — Notas: ____
+- [ ] **(V9)** En **"Pipeline 04 · Salto tomado"** con el salto en **ID**, el `beq t0,t0` espera **1** ciclo a `t0` (celda RAW) además de la burbuja de salto; en **EX** esa espera desaparece y el salto cuesta 2. — ¿Coincide? Sí / No — Notas: ____
 - [ ] **(R)** Cambiar la configuración **recalcula al instante** sin re-ejecutar el programa. — ¿Coincide? Sí / No — Notas: ____
 
 ---

@@ -93,7 +93,8 @@ export default defineComponent({
         },
         signals(): Record<string, number | string> {
             if (!this.trace) return {};
-            return signalMap[this.trace.format] ?? signalMap.UNKNOWN;
+            // P&H signals derived from the mnemonic travel in the trace; the per-format table is a fallback
+            return this.trace.signals ?? signalMap[this.trace.format] ?? signalMap.UNKNOWN;
         },
         /** Loaded architecture plugin (riscv, mips, …) — selects the drawn datapath. */
         plugin(): string {

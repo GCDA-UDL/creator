@@ -163,4 +163,35 @@ test.describe("Datapath view (per-architecture)", () => {
             .locator(".dp-schematic")
             .screenshot({ path: "tests/e2e/__screenshots__/riscv-live-values.png" });
     });
+
+    test("load/store step by step: format, MEM stage, effective address and datum", async ({ page }) => {
+        await selectArchitecture(page, "RISC-V (RV32IMFD)");
+        // UdL example "Datapath 04 · Memoria": la t0,arr (2) · lw t1,0(t0) · lw t2,4(t0) · add · sw t3,8(t0)
+        await page.locator('[title="Examples"]').click();
+        const modal = page.locator(".modal.show");
+        await modal.locator(".dropdown-toggle").click();
+        await page.locator(".dropdown-item", { hasText: "UdL · Test Datapath" }).click();
+        await modal.locator(".list-group-item", { hasText: "Datapath 04" }).click();
+        await expect(modal).toBeHidden();
+        await page.waitForTimeout(400);
+        await openSchematic(page); // mount the trace listener before stepping
+
+        const step = page.getByRole("button", { name: "Step" });
+        for (let i = 0; i < 3; i++) { await step.click(); await page.waitForTimeout(150); } // → lw t1, 0(t0)
+        await page.getByRole("button", { name: "Todo" }).click();
+        const sch = page.locator(".dp-schematic");
+        await expect(page.locator(".dp-summary")).toContainText("I"); // Format card: I-type load
+        await expect(sch).toContainText("dir = 0x200000");
+        await expect(sch).toContainText("dato = 7");
+        await expect(sch).toContainText("rd: x6 = 7");
+        // DataMem block lit (MEM stage)
+        const dmem = page.locator(".dp-svg .stage.active", { hasText: "DataMem" });
+        await expect(dmem).toHaveCount(1);
+
+        for (let i = 0; i < 3; i++) { await step.click(); await page.waitForTimeout(150); } // → sw t3, 8(t0)
+        await page.getByRole("button", { name: "Todo" }).click();
+        await expect(page.locator(".dp-summary")).toContainText("S");
+        await expect(sch).toContainText("dato = 18");
+        await expect(sch).not.toContainText("WB Data");
+    });
 });

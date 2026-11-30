@@ -172,5 +172,12 @@ export interface DatapathSpec {
     muxSrc?: DpPoint;
     /** Branch-taken path: wire + label position. */
     branchPath?: { points: string; x: number; y: number };
+    /** Memory-access value anchors (drawn when the MEM stage is active): effective address and datum. */
+    memAddr?: DpPoint;
+    memData?: DpPoint;
+    /** Next-PC label anchor ("PC ← target · tomado / no tomado"), drawn when the branch is resolved. */
+    nextPc?: DpPoint;
+    /** Branch-condition anchor ("cond = 1 / 0"), drawn in EX for conditional branches. */
+    cond?: DpPoint;
     units?: DpUnit[];
 }

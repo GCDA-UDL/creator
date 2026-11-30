@@ -140,7 +140,12 @@ flowchart LR
 > (texto ensamblador), **Machine code** (hex) y **Format** (R/I/S/B/U/J/SYS). En el SVG se iluminan
 > las etapas activas, se muestran los valores `rs1/rs2/rd/imm`, el resultado de la ALU (`= valor`),
 > la selección del MUX de la ALU (`imm` o `rs2`) y, si procede, la ruta *branch taken* y las unidades
-> MUL/FPU.
+> MUL/FPU. Desde el 13/11/2026 (corrección de la traza): los valores de `rs1/rs2` son los **anteriores**
+> a la ejecución y el de `rd` el **posterior**; en loads/stores la ALU muestra la **dirección efectiva**
+> y bajo DataMem aparecen `dir = 0x…` y `dato = …`; en saltos, `cond = 1/0` bajo ZERO? y
+> `PC ← destino · tomado / no tomado` junto al MUX de Next-PC. (Antes de esa fecha la app no cumplía
+> los pasos 1, 7, 8, 9 y 10 de esta tabla: Format salía "R" para `addi/lui/auipc` e "I" para `sw`, y la
+> etapa MEM nunca se iluminaba.)
 
 ---
 
@@ -207,9 +212,9 @@ fijo de palabra). Los valores numéricos de registro **sí** son deterministas y
 | 6 | `mul t5,t0,t1` | **Format** = `R`; se **ilumina la unidad MUL ×÷** (etiqueta "M ext"); etapa EX activa | `t5 = 120`; unidad = `mul` | `mul` pertenece a la **extensión M**: usa el multiplicador, no la ALU básica. Sólo visible porque RV32**IM**FD incluye M. *Espec. RISC-V ext. M.* |
 | 7 | `lui s0,0x12345` | **Format** = `U`; etapas IF·ID·EX·WB; **NO** debe verse lectura de `rs1`; resultado en `rd` | `s0 = 0x12345000` | Formato **U**: `imm << 12`, sin registro fuente. `0x12345 << 12 = 0x12345000`. *Espec. RISC-V formato U.* |
 | 8 | `la a1,arr` | Pseudoinstrucción → **dos** Step (auipc + addi); **Format** = `U` y luego `I` | `a1` = dirección base de `arr` (verificar en la herramienta) | `la` se expande a `auipc`+`addi`: parte alta (U) + parte baja (I). *P&H §2.12 (pseudo).* |
-| 9 | `lw a2,0(a1)` | **Format** = `I` (load); se ilumina **además la etapa MEM (DataMem)**; MUX de WB toma el dato de memoria | `a2 = 7` (= `arr[0]`); MemRead=1, MemToReg=1 | Load: ALU calcula dirección en EX, **DataMem** se lee en MEM, y el dato (no la ALU) va a WB. *P&H §4.4.* |
-| 10 | `sw t2,4(a1)` | **Format** = `S`; etapas IF·ID·EX·**MEM**; **sin WB**; DataMem en modo escritura | `arr[1] = 22`; MemWrite=1, RegWrite=0 | Store: escribe memoria en MEM y **no** escribe registro. *P&H §4.4.* |
-| 11 | `beq t0,t0,taken` | **Format** = `B`; aparece la ruta animada **"branch taken"**; el MUX de Next-PC selecciona el destino; PC ← destino | Salto **TOMADO** (`t0==t0`); Branch=1, RegWrite=0 | Branch B-type: el test (`ZERO?`) decide; al cumplirse, el PC se carga con el destino, no con PC+4. *P&H §4.4.* |
+| 9 | `lw a2,0(a1)` | **Format** = `I` (load); se ilumina **además la etapa MEM (DataMem)**; la ALU muestra la **dirección** (`= 0x…`, no el dato); bajo DataMem `dir = 0x…` y `dato = 7`; MUX de WB toma el dato de memoria | `a2 = 7` (= `arr[0]`); MemRead=1, MemToReg=1 | Load: ALU calcula dirección en EX, **DataMem** se lee en MEM, y el dato (no la ALU) va a WB. *P&H §4.4.* |
+| 10 | `sw t2,4(a1)` | **Format** = `S`; etapas IF·ID·EX·**MEM**; **sin WB** (no aparece la etiqueta de write-back); DataMem en modo escritura con `dir = 0x…` y `dato = 22` | `arr[1] = 22`; MemWrite=1, RegWrite=0 | Store: escribe memoria en MEM y **no** escribe registro. *P&H §4.4.* |
+| 11 | `beq t0,t0,taken` | **Format** = `B`; `cond = 1` bajo ZERO?; aparece la ruta animada **"branch taken"** y `PC ← destino · tomado` junto al MUX de Next-PC | Salto **TOMADO** (`t0==t0`); Branch=1, RegWrite=0 | Branch B-type: el test (`ZERO?`) decide; al cumplirse, el PC se carga con el destino, no con PC+4. *P&H §4.4.* |
 | 12 | `bne t0,t1,no_taken` | **Format** = `B`; ruta **"branch taken"** visible | Salto **TOMADO** (`t0=10 ≠ t1=12`) | `bne` se toma cuando los operandos difieren. |
 | 13 | `j skip` | **Format** = `J`; salto incondicional; MUX Next-PC al destino | Salto **TOMADO** siempre | J-type: salto incondicional; el PC salta al destino. *P&H §4.4.* |
 | 14 | `fld f0,0(a4)` | Carga FP desde memoria a `f0`; etapa MEM activa | `f0 = 3.5` | Carga de doble precisión (ext. D) desde `da`. |
@@ -243,7 +248,7 @@ Cambios que el profesor debe probar para confirmar que la herramienta reacciona 
 |---|--------|------------------------------|------------------|
 | V1 | Cargar el ejemplo bajo **RISC-V (RV32I)** "puro" (sin M/F/D), si está disponible, o una ISA equivalente sin extensiones | Las unidades **MUL** y **FPU** **desaparecen** del esquema; `mul`/`fadd.d` darían error de ensamblado o instrucción ilegal | En RV32I no existen multiplicador ni FPU; la herramienta dibuja esas unidades **sólo** si la extensión está presente. *Espec. RISC-V; P&H cap. 3.* |
 | V2 | Contrastar paso 1 (`addi`, I) con paso 3 (`add`, R) mirando el rótulo del **MUX de la ALU** | I → `imm`; R → `rs2` | El bit de control **ALUSrc** distingue ambos formatos. *P&H §4.4, Fig. 4.17.* |
-| V3 | Modificar `beq t0,t0` por `beq t0,t1` (recompilar) | El salto pasa a **NO tomado**; **no** debe aparecer "branch taken"; PC ← PC+4 | El resultado del test `ZERO?` cambia la entrada del MUX de Next-PC. *P&H §4.4.* |
+| V3 | Modificar `beq t0,t0` por `beq t0,t1` (recompilar) | El salto pasa a **NO tomado**: `cond = 0`, **no** debe aparecer "branch taken" y la etiqueta dice `PC ← PC+4 · no tomado` | El resultado del test `ZERO?` cambia la entrada del MUX de Next-PC. *P&H §4.4.* |
 | V4 | En el panel **Display**, activar **Print (B/W)** o **High contrast** | Cambian colores/halo pero **no** el comportamiento ni los valores | La apariencia es independiente de la semántica; los valores deben permanecer idénticos. |
 | V5 | Activar **Student** y pulsar el `?` de `muxex`, `signext`, `datamem`, `mul`, `fpu` | Aparecen explicaciones por bloque | Permite contrastar la descripción de la herramienta con la del libro (ALUSrc, sign-extend, MemRead/Write, ext. M, ext. F/D). |
 | V6 | Cambiar a modo **Blocks** y repetir un Step | Se ven las mismas fases como cadena `IF→ID→EX→MEM→WB` y los **Control signals** (RegWrite, ALUSrc, MemRead, MemWrite, Branch, MemToReg) y las **Micro-operations (RTL)** | Comprobar que las señales de control por formato coinciden con la tabla teórica (R: RegWrite=1,ALUSrc=0; I: ALUSrc=1; S: MemWrite=1,RegWrite=0; B: Branch=1; etc.). *`signalMap` ≙ P&H Fig. 4.18.* |

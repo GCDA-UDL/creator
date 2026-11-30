@@ -18,57 +18,21 @@ import {
     MIN_HISTORY_LIMIT,
     MAX_HISTORY_LIMIT,
 } from "@/core/trace/executionHistory.mts";
+import { schedulePipeline, buildPipeInstr, type PipelineSchedule } from "@/core/trace/pipelineModel.mts";
 import {
-    schedulePipeline,
-    buildPipeInstr,
-    DEFAULT_PIPELINE_CONFIG,
-    RIPES_PIPELINE_CONFIG,
-    type PipelineConfig,
-    type PipelineSchedule,
-} from "@/core/trace/pipelineModel.mts";
+    PIPELINE_PRESETS,
+    effectivePipelineConfig,
+    hasDelaySlot,
+    type FullPipelineConfig,
+} from "@/core/trace/pipelinePresets.mts";
 import { CYCLES_CONFIG_EVENT, loadCyclesConfig, saveCyclesConfig, saveHistoryLimit } from "./pipelineConfigStore.mts";
 
-type BranchStage = "ID" | "EX" | "MEM";
-interface CyclesConfig {
-    forwarding: boolean;
-    btb: boolean;
-    delaySlot: boolean;
-    branchStage: BranchStage;
-    fpAddLatency: number;
-    mulLatency: number;
-    divLatency: number;
-    /** Ripes-style: an ecall waits in EX until older register writes retire. */
-    ecallDrain: boolean;
-}
-const DEFAULTS: CyclesConfig = {
-    forwarding: DEFAULT_PIPELINE_CONFIG.forwarding,
-    btb: false,
-    delaySlot: false,
-    branchStage: "ID", // P&H COD textbook: branch resolved in ID → 1-cycle penalty
-    fpAddLatency: DEFAULT_PIPELINE_CONFIG.fpAddLatency,
-    mulLatency: DEFAULT_PIPELINE_CONFIG.mulLatency,
-    divLatency: DEFAULT_PIPELINE_CONFIG.divLatency,
-    ecallDrain: false,
-};
+// The presets and the "effective configuration" rule live in the core (pipelinePresets.mts)
+// so that this view and the Schematic's live state always schedule with the same knobs.
+type CyclesConfig = FullPipelineConfig;
+const PRESETS = PIPELINE_PRESETS;
+const DEFAULTS: CyclesConfig = PIPELINE_PRESETS["P&H textbook"] as CyclesConfig;
 const MAX_ROWS = 250;
-
-const PRESETS: Record<string, CyclesConfig> = {
-    "P&H textbook": { forwarding: true, btb: false, delaySlot: false, branchStage: "ID", fpAddLatency: 4, mulLatency: 7, divLatency: 24, ecallDrain: false },
-    "MIPS classic": { forwarding: true, btb: false, delaySlot: true, branchStage: "ID", fpAddLatency: 4, mulLatency: 7, divLatency: 24, ecallDrain: false },
-    "No forwarding": { forwarding: false, btb: false, delaySlot: false, branchStage: "ID", fpAddLatency: 4, mulLatency: 7, divLatency: 24, ecallDrain: false },
-    "Predicted (BTB)": { forwarding: true, btb: true, delaySlot: false, branchStage: "ID", fpAddLatency: 4, mulLatency: 7, divLatency: 24, ecallDrain: false },
-    // Ripes "5-Stage RISC-V Processor" (RV32_5S): verified cycle-exact against Ripes CLI (see tests)
-    "Ripes (RV5S)": {
-        forwarding: true,
-        btb: false,
-        delaySlot: false,
-        branchStage: "EX",
-        fpAddLatency: RIPES_PIPELINE_CONFIG.fpAddLatency,
-        mulLatency: RIPES_PIPELINE_CONFIG.mulLatency,
-        divLatency: RIPES_PIPELINE_CONFIG.divLatency,
-        ecallDrain: true,
-    },
-};
 
 export default defineComponent({
     props: {
@@ -127,9 +91,12 @@ export default defineComponent({
         /** Delay slot is a MIPS feature; RISC-V and ARM dropped it (P&H COD-RISCV §4.6
          *  Elaboration: "the solution actually used by the MIPS architecture"). Only MIPS
          *  exposes/applies it here. */
-        isMips(): boolean {
+        plugin(): string {
             void this.version;
-            return String((architecture as any)?.config?.plugin ?? "").toLowerCase() === "mips";
+            return String((architecture as any)?.config?.plugin ?? "");
+        },
+        isMips(): boolean {
+            return hasDelaySlot(this.plugin);
         },
         /** Delay slot only takes effect on MIPS, regardless of a stored MIPS-preset value. */
         effectiveDelaySlot(): boolean {
@@ -138,18 +105,8 @@ export default defineComponent({
         schedule(): PipelineSchedule {
             // touch `version` so the (impure) history read recomputes on new traces
             void this.version;
-            // read each config field explicitly so the computed tracks them all
-            const cfg: PipelineConfig = {
-                ...DEFAULT_PIPELINE_CONFIG,
-                forwarding: this.config.forwarding,
-                btb: this.config.btb,
-                delaySlot: this.effectiveDelaySlot,
-                branchStage: this.config.branchStage,
-                fpAddLatency: this.config.fpAddLatency,
-                mulLatency: this.config.mulLatency,
-                divLatency: this.config.divLatency,
-                ecallDrain: this.config.ecallDrain,
-            };
+            // spreading the reactive config reads every knob, so the computed tracks them all
+            const cfg = effectivePipelineConfig({ ...this.config }, this.plugin);
             const instrs = getExecutionHistory().map((t, i) => buildPipeInstr(t, i));
             return schedulePipeline(instrs, cfg);
         },
@@ -305,6 +262,12 @@ export default defineComponent({
                           (cell.readyCycle !== undefined ? ` (cycle ${cell.readyCycle})` : "");
             }
             if (cell.stallKind === "Str") {
+                if (cell.waitFor === "write port") {
+                    return (
+                        "Structural stall — register write port busy (an older, longer instruction writes back): held in MEM" +
+                        (cell.readyCycle !== undefined ? `, writes back in cycle ${cell.readyCycle}` : "")
+                    );
+                }
                 return cell.readyCycle != null
                     ? `Structural stall — divider busy, free in cycle ${cell.readyCycle}`
                     : "Structural stall";
@@ -432,7 +395,7 @@ export default defineComponent({
                 <div class="stat"><div class="n">{{ stats.cycles }}</div><div class="l">Cycles</div></div>
                 <div class="stat"><div class="n">{{ stats.instructions }}</div><div class="l">Instructions</div></div>
                 <div class="stat hi"><div class="n">{{ cpiText }}</div><div class="l">CPI</div></div>
-                <div class="stat"><div class="n">{{ stats.codeSize }}</div><div class="l">Code size (instr)</div></div>
+                <div class="stat" title="Distinct instruction addresses executed at least once (dynamic footprint, not the size of the program)"><div class="n">{{ stats.codeSize }}</div><div class="l">Distinct instr. executed</div></div>
                 <div class="stat"><div class="n">{{ stats.rawStalls }}</div><div class="l">RAW stalls</div></div>
                 <div class="stat"><div class="n">{{ stats.structStalls }}</div><div class="l">Structural stalls</div></div>
                 <div class="stat"><div class="n">{{ stats.wawStalls }}</div><div class="l">WAW stalls</div></div>

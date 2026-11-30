@@ -23,7 +23,7 @@ main:
     mul  a0, t0, t1           # ocupa M1..M7 en la rejilla
     addi a1, a0, 1            # depende del mul -> varias burbujas hasta M7
 
-    # --- Salto tomado: penalizacion de control (resuelto en EX) ---
+    # --- Salto tomado: penalizacion de control (segun la etapa de resolucion; por defecto ID = 1) ---
     beq  t0, t0, done         # TOMADO -> Branch-taken stalls
     addi a2, x0, 111          # (saltada)
 done:

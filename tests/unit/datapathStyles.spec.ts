@@ -169,4 +169,26 @@ describe("DatapathSchematic — styles", () => {
         expect(txt).toContain("stall ×1"); // load-use bubble
         expect(txt).toContain("rs1 ← WB"); // then bypassed from MEM/WB
     });
+
+    it("uses the same effective configuration as the Cycles view: a stored delay slot is ignored on RISC-V", async () => {
+        localStorage.setItem("creator-dp-style", "ripes");
+        // "MIPS classic" left in storage (delay slot ON) while a RISC-V architecture is loaded
+        saveCyclesConfig({ forwarding: true, branchStage: "ID", delaySlot: true });
+        const { coreEvents } = await import("@/core/events.mts");
+        const { startExecutionHistory } = await import("@/core/trace/executionHistory.mts");
+        const { DATAPATH_TRACE_EVENT } = await import("@/core/trace/datapathTrace.mts");
+        startExecutionHistory();
+        // addi x5 (WB in 5) ; beq taken (1 bubble in ID) ; add x6, x5, x5 → EX in 6: x5 is already
+        // in the register file. With the delay slot wrongly applied its EX would be cycle 5 and
+        // x5 would come from MEM/WB instead.
+        const t1 = trace("addi x5, x0, 8", { rd: "x5", rs1: "x0", imm: "8" }, { rd: "8" });
+        const t2 = trace("beq x0, x0, 8", { rs1: "x0", rs2: "x0", imm: "8" }, {}, { type: "Conditional bifurcation", branchTaken: true });
+        const t3 = trace("add x6, x5, x5", { rd: "x6", rs1: "x5", rs2: "x5" }, { rd: "16", rs1: "8", rs2: "8" });
+        const bus = coreEvents as unknown as Emitter;
+        for (const t of [t1, t2, t3]) bus.emit(DATAPATH_TRACE_EVENT, t);
+        const w = mountWith({ trace: t3, plugin: "riscv" });
+        await w.vm.$nextTick();
+        expect(w.text()).toContain("rs1 ← ID");
+        expect(w.findAll(".dp-wires .wfwd").length).toBe(0);
+    });
 });
