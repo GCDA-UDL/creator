@@ -25,12 +25,15 @@ import wasm_web_init, * as wasmModules from "./wasm/creator_assembler.js";
  * Web-specific assembly compiler that initializes WASM
  * @param {string} code - Assembly code to compile
  * @param {boolean} library - Whether this is a library compilation
+ * @param {boolean} [_ansi_color] - Ignored: the web always uses HTML colors
+ * @param {{dryRun?: boolean}} [options] - `dryRun: true` checks the source without touching
+ *   the simulator state (see `assembleCreatorProgram`)
  * @returns {Object} Compilation result
  */
-export async function assembleCreator(code, library) {
+export async function assembleCreator(code, library, _ansi_color = false, options = {}) {
     // In the web, we MUST call the default WASM initialization
     await wasm_web_init();
 
     // Call the common base implementation
-    return assembleCreatorBase(code, library, wasmModules, false);
+    return assembleCreatorBase(code, library, wasmModules, false, options);
 }

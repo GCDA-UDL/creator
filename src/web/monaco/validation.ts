@@ -69,6 +69,8 @@ interface CompilerResult {
 type CompilerFunction = (
     code: string,
     library: boolean,
+    ansi_color?: boolean,
+    options?: { dryRun?: boolean },
 ) => Promise<CompilerResult> | CompilerResult;
 
 /**
@@ -125,8 +127,12 @@ export async function validateAssemblyCode(
 
         if (architecture.config?.name?.includes("SRV"))
             return;
-        // Compile the code to check for errors
-        const result = await compilerFunction(code, false);
+        // Compile the code to check for errors. Dry run: the validation runs on every
+        // change (and when the editor opens), so it must not reload the program into the
+        // simulator — that would wipe a debug session (memory, hints, current instruction).
+        const result = await compilerFunction(code, false, false, {
+            dryRun: true,
+        });
 
         // If compilation failed, parse and display errors
         if (result.status === "error") {

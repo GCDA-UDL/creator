@@ -31,6 +31,7 @@ import {
     DATAPATH_TRACE_EVENT,
     signalMap,
 } from "@/core/trace/datapathTrace.mts";
+import { getExecutionHistory } from "@/core/trace/executionHistory.mts";
 import DatapathSchematic from "./DatapathSchematic.vue";
 import CyclesView from "./CyclesView.vue";
 import CacheView from "./CacheView.vue";
@@ -66,6 +67,12 @@ export default defineComponent({
     },
 
     mounted() {
+        // The data tabs are mounted on demand: when the user opens this tab in the middle of
+        // a debug session, show the last executed instruction instead of an empty view.
+        const history = getExecutionHistory();
+        if (history.length > 0) {
+            this.trace = history[history.length - 1] ?? null;
+        }
         // mitt accepts arbitrary keys; cast keeps decoupled from typed CoreEvents
         (coreEvents as any).on(DATAPATH_TRACE_EVENT, this.onTrace);
         (coreEvents as any).on("registers-reset", this.onReset);

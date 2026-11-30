@@ -66,11 +66,16 @@ be changed in **Display** (Schematic) or **Pipeline config** (Cycles).
 
 ## Relation to the upstream code
 
-The extension is additive. Two behaviours of the engine change:
+The extension is additive. Three behaviours of the application change:
 
 - `li` on RV32 expands like the RISC-V toolchains by default (`addi`, `lui`, or `lui` + `addi`);
   `config.li_expansion: lui_addi` in the architecture YAML restores the previous expansion.
 - each executed instruction, and each access to main memory, publishes an event for the views.
+- the editor's semantic validation assembles the source as a *dry run* (`{ dryRun: true }` on the
+  CREATOR assembler): it reports errors without reloading the program. Before, opening the editor
+  while stepping zeroed the memory, reloaded the data segment and dropped the highlight of the
+  current instruction. The Datapath tab also shows the last executed instruction when it is
+  opened in the middle of a session (`tests/e2e/debug-state.spec.ts`).
 
 ## Validation
 
