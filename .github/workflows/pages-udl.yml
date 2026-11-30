@@ -1,0 +1,62 @@
+# UdL build of CREATOR on GitHub Pages: https://gcda-udl.github.io/creator/
+# Only the branch udl/integration is published (creator.yml, the upstream CI, is for master).
+name: CREATOR UdL Pages
+
+on:
+  push:
+    branches: [udl/integration]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build CREATOR web (UdL)
+    if: github.repository == 'GCDA-UDL/creator'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Install dependencies
+        uses: ./.github/actions/dependencies
+      - name: Cache Rust
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            creator-assembler/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('creator-assembler/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+      - name: Build web
+        env:
+          REPO: creator
+        run: bun run build:web
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist/web/creator/
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    if: github.ref == 'refs/heads/udl/integration'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
