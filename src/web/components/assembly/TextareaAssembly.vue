@@ -20,6 +20,7 @@ along with CREATOR.  If not, see <http://www.gnu.org/licenses/>.
 import { ref, watch, onMounted, onBeforeUnmount, type PropType, computed, registerRuntimeCompiler, reactive } from "vue";
 import { coreEvents, CoreEventTypes } from "@/core/events.mts";
 import * as monaco from "monaco-editor";
+import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import { initVimMode, VimMode } from "monaco-vim";
 import { assembly_files, DeleteFile, showFileEditor, createFile, renameFile, switchApplyFile } from "@/web/components/assembly/MultifileEditor.mjs";
 import { assembly_compile, reset, status, architecture } from "@/core/core.mjs";
@@ -34,52 +35,10 @@ import { assemblerMap, getDefaultCompiler } from "@/web/assemblers";
 import { SailCompile } from "@/core/assembler/sailAssembler/web/CNAssambler.mjs";
 import { nextTick } from "vue";
 
-// Setup Monaco Environment for Vite
+// Setup Monaco Environment for Vite (the assembly editor only needs the base worker)
 self.MonacoEnvironment = {
   getWorker(_workerId: string, label: string) {
-    const getWorkerModule = (moduleUrl: string, label: string) => {
-      return new Worker(
-        (import.meta.env?.DEV ? "" : (import.meta.env?.BASE_URL ?? "")) +
-          moduleUrl,
-        {
-          name: label,
-          type: "module",
-        },
-      );
-    };
-
-    switch (label) {
-      case "json":
-        return getWorkerModule(
-          "/monaco-editor/esm/vs/language/json/json.worker?worker",
-          label,
-        );
-      case "css":
-      case "scss":
-      case "less":
-        return getWorkerModule(
-          "/monaco-editor/esm/vs/language/css/css.worker?worker",
-          label,
-        );
-      case "html":
-      case "handlebars":
-      case "razor":
-        return getWorkerModule(
-          "/monaco-editor/esm/vs/language/html/html.worker?worker",
-          label,
-        );
-      case "typescript":
-      case "javascript":
-        return getWorkerModule(
-          "/monaco-editor/esm/vs/language/typescript/ts.worker?worker",
-          label,
-        );
-      default:
-        return getWorkerModule(
-          "/monaco-editor/esm/vs/editor/editor.worker?worker",
-          label,
-        );
-    }
+    return new EditorWorker({ name: label });
   },
 };
 
