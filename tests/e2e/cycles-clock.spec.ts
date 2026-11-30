@@ -5,8 +5,8 @@ import { test, expect, type Page } from "@playwright/test";
  * instruction runs when its IF cycle arrives and Step goes on until the last WB. Everywhere
  * else Step is one instruction, as always.
  *
- * Program: `la` = auipc + addi, a load-use bubble (cycle 5), a branch that waits one cycle for
- * `sub` and is taken (cycles 8 and 9). 9 instructions, 16 cycles = 9 + 4 + 2 RAW + 1 taken;
+ * Program: `la` = auipc + addi, a load-use bubble (`add` waits in ID in cycle 6, `sub` in IF), a
+ * branch that waits one cycle for `sub` (cycle 9) and is taken. 9 instructions, 16 cycles = 9 + 4 + 2 RAW + 1 taken;
  * the same stalls as winmips64.exe for the equivalent MIPS64 program.
  */
 const PROGRAM = `.data
@@ -74,15 +74,70 @@ test.describe("Cycles view: one Step is one clock cycle", () => {
     test("a bubble cycle does not execute any instruction", async ({ page }) => {
         await load(page);
         await openCycles(page);
-        for (let c = 1; c <= 4; c++) await step(page).click();
-        const next = page.locator("#inst_table tbody tr.table-success");
-        await expect(next).toContainText("sub t3");
-        await step(page).click(); // cycle 5: `add` is in ID, nothing is fetched
-        await expect.poll(() => cycle(page)).toBe(5);
-        await expect(next).toContainText("sub t3");
-        await step(page).click(); // cycle 6: IF of sub
+        for (let c = 1; c <= 5; c++) await step(page).click(); // cycle 5: IF of sub
+        const next = page.locator("#inst_table tbody tr", { has: page.locator(".execution-badge", { hasText: "next" }) });
+        await expect(next).toContainText("beq t3");
+        await step(page).click(); // cycle 6: `add` waits in ID and `sub` in IF, nothing is fetched
         await expect.poll(() => cycle(page)).toBe(6);
         await expect(next).toContainText("beq t3");
+        expect(await boxes(page)).toEqual(["sub · stall", "add · stall", "—", "lw", "addi"]);
+        await step(page).click(); // cycle 7: IF of beq
+        await expect.poll(() => cycle(page)).toBe(7);
+        await expect(next).toContainText("addi t5");
+    });
+
+    test("the discarded instruction is drawn after the taken branch", async ({ page }) => {
+        await load(page);
+        await openCycles(page);
+        for (let c = 1; c <= 8; c++) await step(page).click();
+        await expect.poll(() => cycle(page)).toBe(8);
+        await expect(page.locator(".cyc-grid tr.wrong-path th")).toHaveText("addi x29, x0, 99");
+        expect((await boxes(page))[0]).toBe("addi");
+        await step(page).click();
+        await step(page).click(); // cycle 10: the target takes IF
+        await expect.poll(() => cycle(page)).toBe(10);
+        expect(await boxes(page)).toEqual(["addi", "—", "beq", "—", "sub"]);
+    });
+
+    test("the code table is coloured by stage while the view is open", async ({ page }) => {
+        await load(page);
+        await openCycles(page);
+        for (let c = 1; c <= 4; c++) await step(page).click();
+        await expect.poll(() => cycle(page)).toBe(4);
+        const row = (asm: string) => page.locator("#inst_table tbody tr", { hasText: asm }).first();
+        await expect(row("add t2")).toHaveClass(/table-pl-if/);
+        await expect(row("lw t1")).toHaveClass(/table-pl-id/);
+        await expect(row("addi t0, t0, 0")).toHaveClass(/table-pl-ex/);
+        await expect(row("auipc")).toHaveClass(/table-pl-mem/);
+        await expect(row("sub t3")).not.toHaveClass(/table-pl-/);
+        await expect(row("lw t1").locator(".stage-badge")).toHaveText("ID");
+        // colours really painted, and withdrawn outside the view
+        const bg = (asm: string) => row(asm).locator("td").first().evaluate(e => getComputedStyle(e).backgroundColor);
+        expect(await bg("add t2")).toBe("rgb(253, 216, 53)");
+        await page.getByRole("button", { name: "Memory" }).first().click();
+        await expect(row("lw t1")).not.toHaveClass(/table-pl-/);
+        await expect(page.locator("#inst_table tbody tr.table-success")).toContainText("sub t3");
+    });
+
+    test("registers and statistics are those of the current cycle", async ({ page }) => {
+        await load(page);
+        await openCycles(page);
+        const reg = (name: string) => page.locator(".cyc-regs .creg", { has: page.locator(".rn", { hasText: new RegExp("^" + name + "\\b") }) });
+        const stat = (label: string) => page.locator(".cyc-stats .stat", { hasText: label }).first().locator(".n");
+        for (let c = 1; c <= 4; c++) await step(page).click(); // `add` has been executed by the engine, it is in IF
+        await expect.poll(() => cycle(page)).toBe(4);
+        await expect(stat("Cycles")).toHaveText("4");
+        await expect(stat("Instructions")).toHaveText("0");
+        await expect(reg("x7").locator(".rv")).toHaveText("0");
+        await expect(reg("x7").locator(".rw")).toContainText("add");
+        for (let c = 5; c <= 8; c++) await step(page).click(); // cycle 8: add in MEM
+        await expect.poll(() => cycle(page)).toBe(8);
+        await expect(reg("x7").locator(".rv")).toHaveText("0");
+        await expect(reg("x7").locator(".rp")).toContainText("10");
+        await step(page).click(); // cycle 9: add in WB
+        await expect.poll(() => cycle(page)).toBe(9);
+        await expect(reg("x7").locator(".rv")).toHaveText("10");
+        await expect(stat("Instructions")).toHaveText("4");
     });
 
     test("outside the Cycles view Step is still one instruction", async ({ page }) => {

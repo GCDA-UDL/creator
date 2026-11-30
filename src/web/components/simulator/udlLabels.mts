@@ -83,7 +83,14 @@ const en = {
     cyclesCaption:
         "One row per executed instruction. Rows overlap as in a real pipeline: the next instruction is fetched (IF) while the previous one is decoded (ID). A lone instruction takes 5 cycles (CPI 5); the CPI approaches 1 as more instructions overlap.",
     cyclesRegsNote:
-        "Registers and memory already show the result of every instruction that has entered IF: CREATOR executes it whole at that moment and this diagram gives its timing.",
+        "The Registers and Memory tabs already show the result of every instruction that has entered IF, because CREATOR executes it whole at that moment. The registers of this cycle are those of the list below.",
+    heldInIf: "waits in IF: the previous instruction has not left ID",
+    discarded: "fetched after the branch and discarded when it is resolved",
+    statsUpTo: (cycle: number) => `Statistics up to cycle ${cycle}`,
+    regsTitle: (cycle: number) => `Registers in cycle ${cycle}`,
+    regPending: (stage: string, asm: string) => `${stage} of ${asm}: can be forwarded, not written yet`,
+    regWaiting: (asm: string, stage: string) => `${asm} in ${stage}`,
+    regUnknown: "?",
     cyclesTruncated: (shown: number, total: number) =>
         `Showing the first ${shown} of ${total} instructions; from here Step is one instruction.`,
 };
@@ -149,7 +156,14 @@ const es: UiLabels = {
     cyclesCaption:
         "Una fila por instrucción ejecutada. Las filas se solapan como en un cauce real: la siguiente instrucción se busca (IF) mientras la anterior se decodifica (ID). Una instrucción sola tarda 5 ciclos (CPI 5); el CPI se acerca a 1 cuantas más se solapan.",
     cyclesRegsNote:
-        "Los registros y la memoria ya muestran el resultado de toda instrucción que ha entrado en IF: CREATOR la ejecuta entera en ese momento y este diagrama da sus tiempos.",
+        "Las pestañas Registers y Memory ya muestran el resultado de toda instrucción que ha entrado en IF, porque CREATOR la ejecuta entera en ese momento. Los registros de este ciclo son los de la lista de abajo.",
+    heldInIf: "espera en IF: la instrucción anterior no ha salido de ID",
+    discarded: "buscada tras el salto y descartada cuando este se resuelve",
+    statsUpTo: cycle => `Estadísticas hasta el ciclo ${cycle}`,
+    regsTitle: cycle => `Registros en el ciclo ${cycle}`,
+    regPending: (stage, asm) => `${stage} de ${asm}: se puede reenviar, aún no está escrito`,
+    regWaiting: (asm, stage) => `${asm} en ${stage}`,
+    regUnknown: "?",
     cyclesTruncated: (shown, total) =>
         `Se muestran las primeras ${shown} de ${total} instrucciones; a partir de aquí Step es una instrucción.`,
 };
