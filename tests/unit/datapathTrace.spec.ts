@@ -133,6 +133,40 @@ describe("buildDatapathTrace with CREATOR's real instruction types", () => {
         expect(ex.rtl).not.toContain("rs1 op rs2");
     });
 
+    it("a jump to the following instruction is taken all the same", () => {
+        const jal = buildDatapathTrace({
+            pc: 0x24n, instructionHex: "0040006f", asm: "jal x0, 4", type: "Unconditional bifurcation",
+            fields: [F("rd", "INT-Reg", "x0"), F("imm", "imm-signed", "4")],
+            valuesBefore: { rd: "0" }, valuesAfter: { rd: "0" }, nextPc: 0x28n,
+        });
+        expect(jal.branchTaken).toBe(true);
+        const jalr = buildDatapathTrace({
+            pc: 0x28n, instructionHex: "00008067", asm: "jalr x0, 0(x1)", type: "Function call",
+            fields: [F("rd", "INT-Reg", "x0"), F("rs1", "INT-Reg", "x1"), F("imm", "imm-signed", "0")],
+            valuesBefore: { rd: "0", rs1: "44" }, valuesAfter: { rd: "0", rs1: "44" }, nextPc: 0x2cn,
+        });
+        expect(jalr.branchTaken).toBe(true);
+    });
+
+    it("a conditional branch to the following instruction: the outcome is its condition", () => {
+        const branch = (m: string, a: string, b: string) =>
+            buildDatapathTrace({
+                pc: 0x18n, instructionHex: "0", asm: `${m} x5, x7, 4`, type: "Conditional bifurcation",
+                fields: [F("rs1", "INT-Reg", "x5"), F("rs2", "INT-Reg", "x7"), F("imm", "imm-signed", "4")],
+                valuesBefore: { rs1: a, rs2: b }, valuesAfter: { rs1: a, rs2: b }, nextPc: 0x1cn, wordSize: 32,
+            });
+        const MINUS1 = "4294967295";
+        const cases: [string, string, string, boolean][] = [
+            ["beq", "6", "6", true], ["beq", "6", "7", false], ["bne", "6", "7", true], ["bne", "6", "6", false],
+            ["blt", MINUS1, "1", true], ["blt", "1", MINUS1, false], ["bge", "1", MINUS1, true], ["bge", MINUS1, "1", false],
+            ["bltu", "1", MINUS1, true], ["bltu", MINUS1, "1", false], ["bgeu", MINUS1, "1", true], ["bgeu", "1", MINUS1, false],
+        ];
+        for (const [m, a, b, taken] of cases) {
+            const t = branch(m, a, b);
+            expect([m, a, b, t.branchTaken, t.cond]).toEqual([m, a, b, taken, taken]);
+        }
+    });
+
     it("ecall: SYS format, trap to the environment, no ALU operation", () => {
         const t = buildDatapathTrace({
             pc: 0x30n, instructionHex: "00000073", asm: "ecall", type: "Syscall", fields: [],

@@ -175,7 +175,7 @@ export interface DatapathSpec {
     /** Memory-access value anchors (drawn when the MEM stage is active): effective address and datum. */
     memAddr?: DpPoint;
     memData?: DpPoint;
-    /** Next-PC label anchor ("PC ← target · tomado / no tomado"), drawn when the branch is resolved. */
+    /** Next-PC label anchor ("PC ← target · taken / not taken"), drawn when the branch is resolved. */
     nextPc?: DpPoint;
     /** Branch-condition anchor ("cond = 1 / 0"), drawn in EX for conditional branches. */
     cond?: DpPoint;

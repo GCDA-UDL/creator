@@ -26,6 +26,7 @@ import {
     type FullPipelineConfig,
 } from "@/core/trace/pipelinePresets.mts";
 import { CYCLES_CONFIG_EVENT, loadCyclesConfig, saveCyclesConfig, saveHistoryLimit } from "./pipelineConfigStore.mts";
+import { LABELS, UI_LANGS, UI_LANG_EVENT, UI_LANG_NAMES, loadUiLang, saveUiLang, type UiLabels, type UiLang } from "./udlLabels.mts";
 
 // The presets and the "effective configuration" rule live in the core (pipelinePresets.mts)
 // so that this view and the Schematic's live state always schedule with the same knobs.
@@ -53,6 +54,10 @@ export default defineComponent({
             historyLimit: getExecutionHistoryLimit(),
             historyMin: MIN_HISTORY_LIMIT,
             historyMax: MAX_HISTORY_LIMIT,
+            // Interface language (English / Spanish), shared with the Schematic view.
+            lang: loadUiLang() as UiLang,
+            langs: UI_LANGS,
+            langNames: UI_LANG_NAMES,
         };
     },
     mounted() {
@@ -60,12 +65,14 @@ export default defineComponent({
         (coreEvents as any).on(DATAPATH_TRACE_EVENT, this.onChange);
         (coreEvents as any).on("registers-reset", this.onReset);
         window.addEventListener(CYCLES_CONFIG_EVENT, this.onExternalConfig);
+        window.addEventListener(UI_LANG_EVENT, this.onLang);
         this.$nextTick(() => this.scrollToCursor());
     },
     beforeUnmount() {
         (coreEvents as any).off(DATAPATH_TRACE_EVENT, this.onChange);
         (coreEvents as any).off("registers-reset", this.onReset);
         window.removeEventListener(CYCLES_CONFIG_EVENT, this.onExternalConfig);
+        window.removeEventListener(UI_LANG_EVENT, this.onLang);
     },
     watch: {
         config: {
@@ -88,6 +95,10 @@ export default defineComponent({
         },
     },
     computed: {
+        /** Labels in the interface language. */
+        tr(): UiLabels {
+            return LABELS[this.lang];
+        },
         /** Delay slot is a MIPS feature; RISC-V and ARM dropped it (P&H COD-RISCV §4.6
          *  Elaboration: "the solution actually used by the MIPS architecture"). Only MIPS
          *  exposes/applies it here. */
@@ -190,8 +201,8 @@ export default defineComponent({
             const m = new Map<string, string[]>();
             const push = (k: string, s: string) => { (m.get(k) ?? m.set(k, []).get(k)!).push(s); };
             for (const f of this.forwards) {
-                push(f.fromIndex + ":" + f.fromCycle, `→ forwarding ${f.reg} a la instrucción ${f.toIndex + 1}`);
-                push(f.toIndex + ":" + f.toCycle, `← ${f.reg} reenviado desde la instrucción ${f.fromIndex + 1} (${f.fromStage})${f.loadUse ? " — load-use: 1 burbuja" : ""}`);
+                push(f.fromIndex + ":" + f.fromCycle, this.tr.fwdTo(f.reg, f.toIndex + 1));
+                push(f.toIndex + ":" + f.toCycle, this.tr.fwdFrom(f.reg, f.fromIndex + 1, f.fromStage) + (f.loadUse ? this.tr.fwdLoadUse : ""));
             }
             return new Map([...m].map(([k, v]) => [k, v.join("\n")]));
         },
@@ -301,6 +312,14 @@ export default defineComponent({
         resetConfig() {
             this.config = { ...DEFAULTS };
         },
+        /** The language changed here or in the Schematic view. */
+        onLang() {
+            this.lang = loadUiLang();
+        },
+        setLang(lang: string) {
+            saveUiLang(lang as UiLang);
+            this.onLang();
+        },
         cellAt(gr: { byCycle: Map<number, any> }, cycle: number) {
             return gr.byCycle.get(cycle);
         },
@@ -349,6 +368,12 @@ export default defineComponent({
             <div class="cyc-row">
                 <label class="cyc-chk"><input type="checkbox" v-model="config.forwarding" /> Enable forwarding</label>
                 <button v-for="(p, name) in presets" :key="name" class="cyc-preset" @click="applyPreset(name)">{{ name }}</button>
+                <label class="cyc-sel">
+                    {{ tr.language }}
+                    <select class="cyc-lang" :value="lang" @change="setLang(($event.target as HTMLSelectElement).value)">
+                        <option v-for="l in langs" :key="l" :value="l">{{ langNames[l] }}</option>
+                    </select>
+                </label>
                 <button class="cyc-reset" @click="resetConfig">Reset</button>
             </div>
             <div class="cyc-row">
@@ -358,27 +383,27 @@ export default defineComponent({
                 <input type="number" min="1" max="12" v-model.number="config.mulLatency" />
                 <label>Division latency</label>
                 <input type="number" min="1" max="40" v-model.number="config.divLatency" />
-                <label class="cyc-sel" title="Instrucciones ejecutadas que se conservan para la rejilla y las estadísticas (límite de memoria). Programas más largos conservan solo sus últimas N instrucciones">
-                    Historial máx. (instr.)
+                <label class="cyc-sel" :title="tr.historyTitle">
+                    {{ tr.history }}
                     <input type="number" class="cyc-hist" :min="historyMin" :max="historyMax" step="1000" v-model.number="historyLimit" />
                 </label>
             </div>
             <div class="cyc-row">
                 <label class="cyc-chk"><input type="checkbox" v-model="config.btb" /> Branch Target Buffer</label>
-                <label class="cyc-chk" :class="{ disabled: !isMips }" :title="isMips ? '' : 'El delay slot es propio de MIPS; RISC-V y ARM no lo tienen'">
+                <label class="cyc-chk" :class="{ disabled: !isMips }" :title="isMips ? '' : tr.delaySlotTitle">
                     <input type="checkbox" :checked="effectiveDelaySlot" :disabled="!isMips"
                            @change="config.delaySlot = ($event.target as HTMLInputElement).checked" />
-                    Delay slot <span v-if="!isMips" class="cyc-muted">(solo MIPS)</span>
+                    Delay slot <span v-if="!isMips" class="cyc-muted">{{ tr.mipsOnly }}</span>
                 </label>
-                <label class="cyc-chk" title="Estilo Ripes: el ecall espera en EX a que las instrucciones anteriores escriban sus registros (su gestor de syscalls lee el banco). Desactivado = modelo del libro (ecall = instrucción normal)">
-                    <input type="checkbox" v-model="config.ecallDrain" /> ecall drena el pipeline <span class="cyc-muted">(Ripes)</span>
+                <label class="cyc-chk" :title="tr.ecallDrainTitle">
+                    <input type="checkbox" v-model="config.ecallDrain" /> {{ tr.ecallDrain }} <span class="cyc-muted">(Ripes)</span>
                 </label>
-                <label class="cyc-sel" title="Etapa donde se resuelve el salto (predict-not-taken), según P&H COD: ID=1, EX=2, MEM=3 burbujas">
-                    Branch resuelto en
-                    <select v-model="config.branchStage">
-                        <option value="ID">ID (1 ciclo · P&H)</option>
-                        <option value="EX">EX (2 ciclos · WinMIPS64 / Ripes)</option>
-                        <option value="MEM">MEM (3 ciclos · base)</option>
+                <label class="cyc-sel" :title="tr.cyclesBranchTitle">
+                    {{ tr.cyclesBranch }}
+                    <select class="cyc-branch" v-model="config.branchStage">
+                        <option value="ID">{{ tr.cyclesBranchID }}</option>
+                        <option value="EX">{{ tr.cyclesBranchEX }}</option>
+                        <option value="MEM">{{ tr.cyclesBranchMEM }}</option>
                     </select>
                 </label>
             </div>
@@ -411,7 +436,7 @@ export default defineComponent({
                 <span class="lg c-mul">M*</span><span class="lg c-fpadd">A*</span><span class="lg c-div">DIV</span>
                 <span class="lg c-mem">MEM</span><span class="lg c-wb">WB</span><span class="lg c-stall">stall</span>
                 <span class="lg lg-fwd">forward</span>
-                <span v-if="forwards.length" class="lg-fwdn">{{ forwards.length }} forwarding(s) — pasa el ratón por las celdas marcadas</span>
+                <span v-if="forwards.length" class="lg-fwdn">{{ tr.forwards(forwards.length) }}</span>
             </div>
 
             <p class="cyc-cap">
@@ -425,7 +450,7 @@ export default defineComponent({
             </p>
             <p v-if="truncated" class="cyc-trunc">Showing the first {{ gridRows.length }} of {{ schedule.rows.length }} instructions.</p>
             <p v-if="historySaturated" class="cyc-trunc">
-                El historial está lleno ({{ historyLimit }} instrucciones): la línea de tiempo cubre solo las últimas ejecutadas. Sube "Historial máx." en Pipeline config y vuelve a ejecutar para ver el programa completo.
+                {{ tr.historyFull(historyLimit) }}
             </p>
 
             <!-- Cycle-by-cycle cursor (WinMIPS64-style: advance one clock at a time) -->
@@ -436,7 +461,7 @@ export default defineComponent({
                 <span class="cyc-cnow">{{ cursorCycle }} / {{ displayMaxCycle }}</span>
                 <button class="cyc-cbtn" :disabled="cursorCycle >= displayMaxCycle" title="Next clock cycle" @click="stepCursor(1)">▶</button>
                 <button class="cyc-cbtn cyc-clive" :class="{ active: live }" title="Show the whole timeline" @click="goLive">Live</button>
-                <span class="cyc-cursor-hint">▶ = un ciclo de reloj (IF→ID→EX→MEM→WB); el Step de CREATOR avanza una instrucción (entra en IF); Live = todo</span>
+                <span class="cyc-cursor-hint">{{ tr.cursorHint }}</span>
             </div>
 
             <!-- Pipeline window: which instruction is in each stage at the cursor cycle -->

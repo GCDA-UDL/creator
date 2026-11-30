@@ -319,6 +319,35 @@ function toBig(v: unknown): bigint | undefined {
     }
 }
 
+/** Two's-complement value of a `wordSize`-bit pattern. */
+function toSigned(v: bigint, wordSize: number): bigint {
+    return BigInt.asIntN(wordSize, v);
+}
+
+/** Outcome of a two-operand conditional branch from its operand values; undefined if not one of them. */
+function branchCondition(m: string, a: bigint, b: bigint, wordSize: number): boolean | undefined {
+    const ua = BigInt.asUintN(wordSize, a);
+    const ub = BigInt.asUintN(wordSize, b);
+    const sa = toSigned(a, wordSize);
+    const sb = toSigned(b, wordSize);
+    switch (m) {
+        case "beq":
+            return ua === ub;
+        case "bne":
+            return ua !== ub;
+        case "blt":
+            return sa < sb;
+        case "bge":
+            return sa >= sb;
+        case "bltu":
+            return ua < ub;
+        case "bgeu":
+            return ua >= ub;
+        default:
+            return undefined;
+    }
+}
+
 /** Masks to the word size and formats as "0x…" (lower case, no padding). */
 function hexWord(v: bigint, wordSize: number): string {
     const mask = (1n << BigInt(wordSize)) - 1n;
@@ -388,12 +417,21 @@ export function buildDatapathTrace(input: TraceInput): DatapathTrace {
     })();
     const nextPc = nextBig !== undefined ? hexWord(nextBig, wordSize) : undefined;
     const stride = 4n; // RV32/MIPS fixed-size instructions
-    let branchTaken = input.branchTaken;
-    if (branchTaken === undefined && (isBranch || isJal || isJalr) && pcBig !== undefined && nextBig !== undefined) {
-        branchTaken = nextBig !== pcBig + stride;
-    }
     const imm = immOf(operands);
     const baseRole = isMips ? "rs" : "rs1";
+    const src2Role = isMips ? "rt" : "rs2";
+    let branchTaken = input.branchTaken;
+    if (branchTaken === undefined && (isJal || isJalr)) {
+        branchTaken = true; // a jump always redirects the fetch, even to the following instruction
+    } else if (branchTaken === undefined && isBranch && pcBig !== undefined && nextBig !== undefined) {
+        branchTaken = nextBig !== pcBig + stride;
+        if (!branchTaken && imm === stride && !isMips) {
+            // target = next instruction: the PC does not tell; the condition does
+            const a = toBig(before?.[baseRole]);
+            const b = toBig(before?.[src2Role]);
+            if (a !== undefined && b !== undefined) branchTaken = branchCondition(m, a, b, wordSize) ?? false;
+        }
+    }
     const base = toBig(before?.[baseRole] ?? after?.[baseRole]);
     let branchTarget: string | undefined;
     if ((isBranch || isJal) && pcBig !== undefined && imm !== undefined && !isMips) {
@@ -411,7 +449,7 @@ export function buildDatapathTrace(input: TraceInput): DatapathTrace {
     if ((isLoad || isStore) && base !== undefined) {
         memAddress = hexWord(base + (imm ?? 0n), wordSize);
     }
-    const dataRole = isMips ? "rt" : "rs2";
+    const dataRole = src2Role;
     if (isLoad && destRole !== undefined) memValue = after?.[destRole];
     if (isStore) memValue = before?.[dataRole] ?? after?.[dataRole];
 
@@ -429,7 +467,6 @@ export function buildDatapathTrace(input: TraceInput): DatapathTrace {
         { stage: "IF", rtl: `IR ← Mem[${pc}]; PC ← ${seqPc}`, reads: [{ kind: "pc", id: "pc", value: pc }] },
         { stage: "ID", rtl: `decode ${asm}`, reads: input.reads, signals },
     ];
-    const src2Role = isMips ? "rt" : "rs2";
     const src2 = sig.ALUSrc ? `${imm ?? operands.imm ?? "imm"}` : named(src2Role);
     if (isSys) {
         microops.push({ stage: "EX", rtl: m === "ecall" ? "trap → runtime environment (service in a7)" : `${m}: trap / system operation`, signals });

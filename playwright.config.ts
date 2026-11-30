@@ -11,6 +11,7 @@ export default defineConfig({
     use: {
         baseURL: "http://localhost:5210",
         headless: true,
+        locale: "es-ES", // the specs assert the Spanish labels of the Datapath tab (see udlLabels.mts)
         viewport: { width: 1440, height: 900 },
         screenshot: "only-on-failure",
         trace: "retain-on-failure",
