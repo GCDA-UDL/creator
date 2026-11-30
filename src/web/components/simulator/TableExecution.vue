@@ -21,6 +21,7 @@ import { coreEvents } from "@/core/events.mts";
 import { architecture, loadedCreatino } from "@/core/core.mjs";
 import { creator_ga } from "@/core/utils/creator_ga.mjs";
 import CacheInfo from "@/web/components/architecture/cache_memory/CacheInfo.vue";
+import { pipelineClock, stageVariant } from "./pipelineClock.mts";
 // document.app.$data.architecture.name = "RISCV Sail 32/64"
 
 export default {
@@ -72,8 +73,18 @@ export default {
   computed: {
     processedInstructions() {
       this.tableRenderKey;
+      // While the Cycles view follows the clock, the rows take the colour of the stage that
+      // holds them (as in WinMIPS64) instead of the previous / next marks of the engine.
+      const { active, stages } = pipelineClock;
       return this.instructions.map(instruction => ({
         ...instruction,
+        _executionState: instruction._rowVariant,
+        ...(active
+          ? {
+              _rowVariant: stageVariant(stages[Number(instruction.Address)]),
+              _stages: stages[Number(instruction.Address)] ?? [],
+            }
+          : {}),
         _cellVariants: {},
       }));
     },
@@ -234,7 +245,14 @@ export default {
         <span v-else class="instruction-text"> &lt;&lt;Hidden&gt;&gt; </span>
         <!-- Execution state badges - small and discrete, absolutely positioned on the right -->
         <b-badge
-          v-if="row.item._rowVariant === 'success'"
+          v-if="row.item._stages?.length"
+          pill
+          variant="dark"
+          class="execution-badge stage-badge"
+          >{{ row.item._stages.join(" · ") }}</b-badge
+        >
+        <b-badge
+          v-else-if="row.item._executionState === 'success'"
           pill
           variant="success"
           class="execution-badge"
@@ -242,14 +260,14 @@ export default {
           >next</b-badge
         >
         <b-badge
-          v-else-if="row.item._rowVariant === 'info'"
+          v-else-if="row.item._executionState === 'info' && !row.item._stages"
           pill
           variant="info"
           class="execution-badge"
           title="Previous instruction"
         ></b-badge>
         <b-badge
-          v-else-if="row.item._rowVariant === 'warning'"
+          v-else-if="row.item._executionState === 'warning'"
           pill
           variant="warning"
           class="execution-badge"
@@ -371,4 +389,13 @@ export default {
   font-size: 0.8em;
   margin-right: 1em;
 }
+</style>
+
+<style lang="scss">
+/* Pipeline stage of each instruction while the Cycles view is open; same colours as that view */
+#inst_table .table-pl-if { --bs-table-bg: #fdd835; --bs-table-color: #222; }
+#inst_table .table-pl-id { --bs-table-bg: #26c6da; --bs-table-color: #08323a; }
+#inst_table .table-pl-ex { --bs-table-bg: #e53935; --bs-table-color: #fff; }
+#inst_table .table-pl-mem { --bs-table-bg: #43a047; --bs-table-color: #fff; }
+#inst_table .table-pl-wb { --bs-table-bg: #d81b60; --bs-table-color: #fff; }
 </style>

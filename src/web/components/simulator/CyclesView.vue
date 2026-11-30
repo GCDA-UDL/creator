@@ -18,7 +18,9 @@ import {
     MIN_HISTORY_LIMIT,
     MAX_HISTORY_LIMIT,
 } from "@/core/trace/executionHistory.mts";
-import { schedulePipeline, buildPipeInstr, type PipelineSchedule } from "@/core/trace/pipelineModel.mts";
+import { schedulePipeline, buildPipeInstr, type PipeCell, type PipelineSchedule } from "@/core/trace/pipelineModel.mts";
+import { formatRegister, registersAt, stageOf, stagesAt, statsAt } from "@/core/trace/pipelineState.mts";
+import { instructions as programRows } from "@/core/assembler/assembler.mjs";
 import {
     PIPELINE_PRESETS,
     effectivePipelineConfig,
@@ -26,7 +28,7 @@ import {
     type FullPipelineConfig,
 } from "@/core/trace/pipelinePresets.mts";
 import { CYCLES_CONFIG_EVENT, loadCyclesConfig, saveCyclesConfig, saveHistoryLimit } from "./pipelineConfigStore.mts";
-import { pipelineClock } from "./pipelineClock.mts";
+import { pipelineClock, stageGroup } from "./pipelineClock.mts";
 import { LABELS, UI_LANGS, UI_LANG_EVENT, UI_LANG_NAMES, loadUiLang, saveUiLang, type UiLabels, type UiLang } from "./udlLabels.mts";
 
 // The presets and the "effective configuration" rule live in the core (pipelinePresets.mts)
@@ -35,6 +37,25 @@ type CyclesConfig = FullPipelineConfig;
 const PRESETS = PIPELINE_PRESETS;
 const DEFAULTS: CyclesConfig = PIPELINE_PRESETS["P&H textbook"] as CyclesConfig;
 const MAX_ROWS = 250;
+
+/** A row of the grid: an executed instruction or one discarded by a branch. */
+interface GridRow {
+    key: string;
+    asm: string;
+    /** Index of the executed instruction; -1 for a discarded one. */
+    index: number;
+    pc: string;
+    firstCycle: number;
+    byCycle: Map<number, PipeCell>;
+    discarded: boolean;
+}
+interface RegisterInfo {
+    name: string;
+    alias: string;
+    bits: number;
+    float: boolean;
+}
+const byCycle = (cells: PipeCell[]) => new Map(cells.map(c => [c.cycle, c]));
 
 /** Last instruction this view placed the clock on: tells whether the engine ran while it was closed. */
 let lastSeen: unknown = null;
@@ -75,6 +96,7 @@ export default defineComponent({
     },
     beforeUnmount() {
         pipelineClock.active = false;
+        pipelineClock.stages = {};
         (coreEvents as any).off(DATAPATH_TRACE_EVENT, this.onChange);
         (coreEvents as any).off("registers-reset", this.onReset);
         window.removeEventListener(CYCLES_CONFIG_EVENT, this.onExternalConfig);
@@ -102,6 +124,12 @@ export default defineComponent({
         },
         followsClock(v: boolean) {
             pipelineClock.active = v;
+        },
+        stageByAddress: {
+            immediate: true,
+            handler(v: Record<number, string[]>) {
+                pipelineClock.stages = v;
+            },
         },
         // Step (in the execution buttons) also moves it
         cursor() {
@@ -152,11 +180,73 @@ export default defineComponent({
         truncated(): boolean {
             return this.schedule.rows.length > MAX_ROWS;
         },
-        gridRows(): { instr: any; byCycle: Map<number, any> }[] {
-            return this.schedule.rows.slice(0, MAX_ROWS).map(r => {
-                const byCycle = new Map<number, any>();
-                for (const c of r.cells) byCycle.set(c.cycle, c);
-                return { instr: r.instr, byCycle };
+        gridRows(): GridRow[] {
+            const out: GridRow[] = [];
+            const { rows, flushed } = this.schedule;
+            let f = 0;
+            for (const r of rows.slice(0, MAX_ROWS)) {
+                const { index, asm, pc } = r.instr;
+                out.push({ key: "i" + index, asm, index, pc, firstCycle: r.firstCycle, byCycle: byCycle(r.cells), discarded: false });
+                for (; f < flushed.length && flushed[f]!.branchIndex === index; f++) {
+                    const w = flushed[f]!;
+                    const found = this.wrongPathInstr(pc, w.path, w.slot, index);
+                    if (!found) continue; // beyond the end of the program
+                    out.push({
+                        key: `f${index}.${w.slot}`,
+                        asm: found.asm,
+                        index: -1,
+                        pc: found.pc,
+                        firstCycle: w.firstCycle,
+                        byCycle: byCycle(w.cells),
+                        discarded: true,
+                    });
+                }
+            }
+            return out;
+        },
+        /** Rows already fetched in the current cycle. */
+        visibleRows(): GridRow[] {
+            return this.gridRows.filter(r => r.firstCycle <= this.cursorCycle);
+        },
+        /** Names of each register of the loaded architecture → its first name (x6 for t1). */
+        registerNames(): Map<string, RegisterInfo> {
+            const m = new Map<string, RegisterInfo>();
+            for (const file of (architecture as any)?.register_files ?? []) {
+                for (const r of file.registers ?? file.elements ?? []) {
+                    const names: string[] = Array.isArray(r.name) ? r.name : [r.name];
+                    const name = names[0] ?? "";
+                    const entry = { name, alias: names[1] ?? "", bits: Number(r.nbits) || 32, float: file.type === "float" };
+                    for (const n of names) m.set(n, entry);
+                }
+            }
+            return m;
+        },
+        /** Stages of each address in the current cycle, for the code table. */
+        stageByAddress(): Record<number, string[]> {
+            const out: Record<number, string[]> = {};
+            const put = (pc: string, stage: string) => {
+                (out[Number(pc)] ??= []).push(stage);
+            };
+            if (!this.followsClock) return out;
+            for (const x of stagesAt(this.schedule, this.cursorCycle)) put(x.pc, x.stage);
+            for (const r of this.gridRows) {
+                const cell = r.discarded ? r.byCycle.get(this.cursorCycle) : undefined;
+                if (cell) put(r.pc, stageOf(cell));
+            }
+            return out;
+        },
+        /** Registers written by the instructions fetched so far, with their value in this cycle. */
+        registers() {
+            if (this.truncated) return [];
+            const cfg = effectivePipelineConfig({ ...this.config }, this.plugin);
+            return registersAt(this.schedule, getExecutionHistory(), this.cursorCycle, cfg).map(r => {
+                const info = this.registerNames.get(r.reg) ?? { name: r.reg, alias: "", bits: 32, float: false };
+                return {
+                    ...r,
+                    alias: info.name === r.reg ? info.alias : "",
+                    shown: r.value === undefined ? this.tr.regUnknown : formatRegister(r.value, info),
+                    shownPending: r.pending && formatRegister(r.pending.value, info),
+                };
             });
         },
         displayMaxCycle(): number {
@@ -188,6 +278,9 @@ export default defineComponent({
             if (this.live || this.truncated || pipelineClock.ended || status.execution_index < 0) return max;
             return Math.min(max, this.schedule.nextIf - 1);
         },
+        shownInstructions(): number {
+            return Math.min(this.schedule.rows.length, MAX_ROWS);
+        },
         /** The cycle the cursor is on: follows the latest cycle in "live" mode. */
         cursorCycle(): number {
             const max = this.reviewMax;
@@ -201,17 +294,11 @@ export default defineComponent({
             for (const gr of this.gridRows) {
                 const cell = gr.byCycle.get(cyc);
                 if (!cell) continue;
-                let g = cell.stage as string;
-                let unit = "";
-                if (cell.stalled) {
-                    g = cell.holdStage ?? "ID";
-                } else if (g === "EX" || g === "DIV" || /^[MA]\d+$/.test(g)) {
-                    // M1..Mn and A1..An are the multiplier and the FP adder; "MEM" is a stage
-                    unit = g === "EX" ? "" : g;
-                    g = "EX";
-                }
+                const stage = stageOf(cell);
+                const g = stageGroup(stage); // M1..Mn, A1..An and DIV are units of EX
+                const unit = g === stage ? "" : stage;
                 if (!groups[g]) {
-                    groups[g] = { occupant: gr.instr.mnemonic || gr.instr.asm, unit, stalled: !!cell.stalled };
+                    groups[g] = { occupant: gr.asm.trim().split(/\s+/)[0] ?? "", unit, stalled: cell.stalled || cell.held === true };
                 }
             }
             return ["IF", "ID", "EX", "MEM", "WB"].map(id => ({
@@ -221,8 +308,10 @@ export default defineComponent({
                 stalled: groups[id]?.stalled ?? false,
             }));
         },
+        /** Statistics up to the current cycle (the whole run in Live or when the grid is cut). */
         stats() {
-            return this.schedule.stats;
+            if (this.live || this.truncated) return this.schedule.stats;
+            return statsAt(this.schedule, this.cursorCycle);
         },
         cpiText(): string {
             return this.stats.instructions > 0 ? this.stats.cpi.toFixed(3) : "—";
@@ -284,14 +373,28 @@ export default defineComponent({
             this.cursor = 1;
             this.$nextTick(() => this.scrollToCursor());
         },
-        isFwdSrc(gr: any, c: number): boolean {
-            return this.fwdSrc.has(gr.instr.index + ":" + c);
+        isFwdSrc(gr: GridRow, c: number): boolean {
+            return this.fwdSrc.has(gr.index + ":" + c);
         },
-        isFwdDst(gr: any, c: number): boolean {
-            return this.fwdDst.has(gr.instr.index + ":" + c);
+        isFwdDst(gr: GridRow, c: number): boolean {
+            return this.fwdDst.has(gr.index + ":" + c);
         },
-        fwdTitle(gr: any, c: number): string {
-            return this.fwdInfo.get(gr.instr.index + ":" + c) ?? "";
+        cellTitle(gr: GridRow, c: number): string {
+            if (gr.discarded) return this.tr.discarded;
+            if (gr.byCycle.get(c)?.held) return this.tr.heldInIf;
+            return this.fwdInfo.get(gr.index + ":" + c) ?? "";
+        },
+        /** Instruction of the wrong path of the branch at `pc`, if the program has one there. */
+        wrongPathInstr(pc: string, path: "next" | "target", slot: number, index: number): { asm: string; pc: string } | undefined {
+            const target = path === "target" ? getExecutionHistory()[index]?.branchTarget : undefined;
+            const from = path === "target" ? target : pc;
+            if (from === undefined) return undefined;
+            const base = programRows.findIndex((r: any) => Number(r.Address) === Number(from));
+            const row: any = base < 0 ? undefined : programRows[base + slot + (path === "next" ? 1 : 0)];
+            if (!row) return undefined;
+            // same register names as the executed instructions (x29, not t4)
+            const asm = String(row.loaded ?? row.user ?? "").replace(/[$\w]+/g, w => this.registerNames.get(w)?.name ?? w);
+            return { asm, pc: String(row.Address) };
         },
         scrollRight() {
             const el = this.$refs.scroller as HTMLElement | undefined;
@@ -367,7 +470,7 @@ export default defineComponent({
             saveUiLang(lang as UiLang);
             this.onLang();
         },
-        cellAt(gr: { byCycle: Map<number, any> }, cycle: number) {
+        cellAt(gr: GridRow, cycle: number): any {
             return gr.byCycle.get(cycle);
         },
         stageClass(stage: string): string {
@@ -463,6 +566,7 @@ export default defineComponent({
 
         <template v-else>
             <!-- Statistics -->
+            <p v-if="!live && !truncated" class="cyc-cap">{{ tr.statsUpTo(cursorCycle) }}</p>
             <div class="cyc-stats">
                 <div class="stat"><div class="n">{{ stats.cycles }}</div><div class="l">Cycles</div></div>
                 <div class="stat"><div class="n">{{ stats.instructions }}</div><div class="l">Instructions</div></div>
@@ -492,7 +596,7 @@ export default defineComponent({
             <p v-if="studentMode" class="cyc-student-hint">
                 Student mode: each <b>stall</b> shows the register the instruction is waiting for — hover it to see in which cycle that value becomes available.
             </p>
-            <p v-if="truncated" class="cyc-trunc">{{ tr.cyclesTruncated(gridRows.length, schedule.rows.length) }}</p>
+            <p v-if="truncated" class="cyc-trunc">{{ tr.cyclesTruncated(shownInstructions, schedule.rows.length) }}</p>
             <p v-if="historySaturated" class="cyc-trunc">
                 {{ tr.historyFull(historyLimit) }}
             </p>
@@ -521,6 +625,17 @@ export default defineComponent({
                 </div>
             </div>
 
+            <!-- Registers in the current cycle -->
+            <div v-if="registers.length" class="cyc-regs">
+                <span class="cyc-regs-title">{{ tr.regsTitle(cursorCycle) }}</span>
+                <div v-for="r in registers" :key="r.reg" class="creg">
+                    <span class="rn">{{ r.reg }}<span v-if="r.alias" class="ra"> | {{ r.alias }}</span></span>
+                    <span class="rv">{{ r.shown }}</span>
+                    <span v-if="r.pending" class="rp" :class="stageClass(r.pending.stage)" :title="tr.regPending(r.pending.stage, r.pending.mnemonic)">{{ r.shownPending }} · {{ r.pending.stage }}</span>
+                    <span v-if="r.waiting" class="rw">{{ tr.regWaiting(r.waiting.mnemonic, r.waiting.stage) }}</span>
+                </div>
+            </div>
+
             <!-- Instruction × cycle grid -->
             <div class="cyc-scroll" ref="scroller">
                 <table class="cyc-grid">
@@ -531,9 +646,9 @@ export default defineComponent({
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="(gr, ri) in gridRows" :key="ri">
-                            <th class="cyc-asm">{{ gr.instr.asm }}</th>
-                            <td v-for="c in cycleCols" :key="ri + '-' + c" class="cyc-cell">
+                        <tr v-for="gr in visibleRows" :key="gr.key" :class="{ 'wrong-path': gr.discarded }">
+                            <th class="cyc-asm" :title="gr.discarded ? tr.discarded : ''">{{ gr.asm }}</th>
+                            <td v-for="c in cycleCols" :key="gr.key + '-' + c" class="cyc-cell">
                                 <template v-if="cellAt(gr, c) && c <= cursorCycle">
                                     <div
                                         v-if="cellAt(gr, c).stalled"
@@ -544,9 +659,9 @@ export default defineComponent({
                                         @mouseleave="hideTip"
                                     >{{ studentMode && cellAt(gr, c).waitFor ? cellAt(gr, c).waitFor : cellAt(gr, c).stallKind }}</div>
                                     <div v-else class="stg"
-                                        :class="[stageClass(cellAt(gr, c).stage), { now: c === cursorCycle, 'fwd-src': isFwdSrc(gr, c), 'fwd-dst': isFwdDst(gr, c) }]"
-                                        :title="fwdTitle(gr, c)"
-                                    >{{ cellAt(gr, c).stage }}</div>
+                                        :class="[stageClass(cellAt(gr, c).stage), { now: c === cursorCycle, held: cellAt(gr, c).held, 'fwd-src': isFwdSrc(gr, c), 'fwd-dst': isFwdDst(gr, c) }]"
+                                        :title="cellTitle(gr, c)"
+                                    >{{ cellAt(gr, c).held ? "–" : cellAt(gr, c).stage }}</div>
                                 </template>
                             </td>
                         </tr>
@@ -671,6 +786,16 @@ export default defineComponent({
 .stg { font-size: 0.58rem; font-weight: 800; text-align: center; padding: 2px 1px; color: #fff; }
 
 /* WinMIPS64-style stage colours */
+.held { opacity: 0.6; }
+.wrong-path .cyc-asm { text-decoration: line-through; font-style: italic; opacity: 0.65; }
+.wrong-path .stg { opacity: 0.55; border-style: dashed; }
+.cyc-regs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.72rem; }
+.cyc-regs-title { font-weight: 700; }
+.creg { display: inline-flex; align-items: center; gap: 6px; padding: 2px 7px; border: 1px solid rgba(var(--bs-body-color-rgb), 0.18); border-radius: 6px; font-variant-numeric: tabular-nums; }
+.creg .rn { font-weight: 700; }
+.creg .ra { font-weight: 400; opacity: 0.7; }
+.creg .rp { padding: 0 5px; border-radius: 4px; color: #fff; font-weight: 700; }
+.creg .rw { font-style: italic; opacity: 0.65; }
 .c-if { background: #FDD835; color: #222; }
 .c-id { background: #26C6DA; color: #08323a; }
 .c-ex { background: #E53935; }

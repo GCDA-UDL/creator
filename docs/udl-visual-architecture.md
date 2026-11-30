@@ -78,9 +78,15 @@ The extension is additive. Four behaviours of the application change:
   opened in the middle of a session (`tests/e2e/debug-state.spec.ts`).
 - while the Cycles view is open, *Step* is one clock cycle, as F7 in WinMIPS64: the next instruction
   is executed when its IF cycle arrives, stalls and bubbles only move the clock, and *Step* goes on
-  until the last WB (`pipelineClock.mts`, `tests/e2e/cycles-clock.spec.ts`). The engine still executes
-  whole instructions, so registers and memory are ahead of the diagram; the view says so. In every
-  other view, in *Live* and beyond 250 instructions, *Step* is one instruction.
+  until the last WB (`pipelineClock.mts`, `tests/e2e/cycles-clock.spec.ts`). In every other view, in
+  *Live* and beyond 250 instructions, *Step* is one instruction.
+- the engine still executes whole instructions when they are fetched, so the Registers and Memory tabs
+  are ahead of the diagram. The Cycles view works out, for the current cycle (`pipelineState.mts`):
+  the value of each register (written in WB; with forwarding, available from the cycle after EX or MEM),
+  the statistics so far and the stage of each instruction, which also colours the code table.
+- the diagram draws the instruction that waits in IF while the previous one stalls in ID, and the
+  instructions fetched after a taken (or mispredicted) branch and discarded. Their own hazards are not
+  modelled, nothing is drawn after the exit call, nor with a delay slot (the engine does not execute it).
 
 ## Validation
 
