@@ -56,6 +56,24 @@
 
 
 <div align="center">
+  <h2 align="center">UdL visual-architecture modules (this fork)</h2>
+</div>
+
+This repository is the [GCDA-UDL](https://github.com/GCDA-UDL) fork of [CREATOR](https://github.com/creatorsim/creator).
+It adds two teaching views of the running program to the **Datapath** tab of the simulator:
+
+- **Schematic**: the drawn datapath, animated phase by phase with the values of the executed instruction. RISC-V has two
+  drawings, the textbook schematic of Patterson and Hennessy and the circuit of the five-stage processor of
+  [Ripes](https://github.com/mortbopet/Ripes), with its hazard and forwarding units in live state. MIPS-32 has one.
+- **Cycles**: the instruction × cycle diagram of a configurable five-stage pipeline (forwarding, stage that resolves
+  branches, unit latencies, branch-target buffer, delay slot), with presets such as *P&H textbook* and *Ripes (RV5S)*.
+
+They work with the native RISC-V (RV32IMFD, RV64IMFD) and MIPS-32 architectures; the Sail architectures and Z80 run as in
+upstream CREATOR, without live data in these views. Scope, quick start, source map, tests and funding are in
+[`docs/udl-visual-architecture.md`](docs/udl-visual-architecture.md). The rest of this file is the README of upstream CREATOR.
+
+
+<div align="center">
   <h2 align="center">Content</h2>
 </div>
 
