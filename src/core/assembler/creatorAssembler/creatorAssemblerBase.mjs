@@ -560,11 +560,18 @@ export function assembleCreatorLibrary(code, wasmModules, ansi_color) {
  * @param {string} code - Assembly code to compile
  * @param {WasmModules} wasmModules - Assembler's WASM modules
  * @param {boolean} ansi_color - Whether to use ANSI or HTML colors (default: HTML)
+ * @param {{dryRun?: boolean}} [options] - `dryRun: true` only checks the source and reports
+ *   errors: the simulator state (memory, hints, instruction table, execution flags) is left
+ *   untouched. Used by the editor's semantic validation, which runs on every change.
  * @returns {Object} Compilation result
  */
-export function assembleCreatorProgram(code, wasmModules, ansi_color) {
+export function assembleCreatorProgram(code, wasmModules, ansi_color, options = {}) {
+    const dryRun = options?.dryRun === true;
+
     /* Google Analytics */
-    creator_ga("compile", "compile.assembly");
+    if (!dryRun) {
+        creator_ga("compile", "compile.assembly");
+    }
 
     const { Color } = wasmModules;
 
@@ -576,7 +583,9 @@ export function assembleCreatorProgram(code, wasmModules, ansi_color) {
     }
 
     const instructions = [];
-    resetMemoryAndState();
+    if (!dryRun) {
+        resetMemoryAndState();
+    }
 
     // Load library if present
     const { library_offset, library_instructions, library_labels } =
@@ -593,6 +602,18 @@ export function assembleCreatorProgram(code, wasmModules, ansi_color) {
             false, // not a library
             ansi_color ? Color.Ansi : Color.Html,
         );
+
+        if (dryRun) {
+            // Source checked: nothing is loaded into the simulator
+            return {
+                errorcode: "",
+                token: "",
+                type: "",
+                update: "",
+                status: "ok",
+                dryRun: true,
+            };
+        }
 
         // Normal compilation: populate instructions for execution/display
         instructions.push(
@@ -654,6 +675,7 @@ export function assembleCreatorProgram(code, wasmModules, ansi_color) {
  * @param {boolean} library - Whether this is a library compilation
  * @param {WasmModules} wasmModules - Assembler's WASM modules
  * @param {boolean} ansi_color - Whether to use ANSI or HTML colors (default: HTML)
+ * @param {{dryRun?: boolean}} [options] - See {@link assembleCreatorProgram} (programs only)
  * @returns {Object} Compilation result
  */
 export function assembleCreatorBase(
@@ -661,10 +683,11 @@ export function assembleCreatorBase(
     library,
     wasmModules,
     ansi_color = false,
+    options = {},
 ) {
     if (library) {
         return assembleCreatorLibrary(code, wasmModules, ansi_color);
     } else {
-        return assembleCreatorProgram(code, wasmModules, ansi_color);
+        return assembleCreatorProgram(code, wasmModules, ansi_color, options);
     }
 }
