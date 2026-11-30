@@ -1,0 +1,64 @@
+{
+  "program": "t9_nop_ecall",
+  "source": "Ripes continuous v2.2.6-106-g5b8a616, --proc RV32_5S",
+  "cycles": 16,
+  "retired": 8,
+  "instrs": [
+    {
+      "asm": "addi x17 x0 1",
+      "taken": false,
+      "if": 0,
+      "wb": 4,
+      "stalls": 0
+    },
+    {
+      "asm": "addi x10 x0 42",
+      "taken": false,
+      "if": 1,
+      "wb": 5,
+      "stalls": 0
+    },
+    {
+      "asm": "addi x0 x0 0",
+      "taken": false,
+      "if": 2,
+      "wb": 6,
+      "stalls": 0
+    },
+    {
+      "asm": "addi x0 x0 0",
+      "taken": false,
+      "if": 3,
+      "wb": 7,
+      "stalls": 0
+    },
+    {
+      "asm": "ecall",
+      "taken": false,
+      "if": 4,
+      "wb": 10,
+      "stalls": 2
+    },
+    {
+      "asm": "addi x17 x0 10",
+      "taken": false,
+      "if": 5,
+      "wb": 11,
+      "stalls": 2
+    },
+    {
+      "asm": "add x0 x10 x10",
+      "taken": false,
+      "if": 6,
+      "wb": 12,
+      "stalls": 2
+    },
+    {
+      "asm": "ecall",
+      "taken": false,
+      "if": 9,
+      "wb": 15,
+      "stalls": 2
+    }
+  ]
+}

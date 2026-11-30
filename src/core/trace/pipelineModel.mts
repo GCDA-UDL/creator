@@ -39,6 +39,11 @@ export interface PipeInstr {
     reads: string[];
     /** Destination register names written (empty if none; zero register excluded). */
     writes: string[];
+    /**
+     * The instruction asserts RegWrite, whatever its destination (a `nop` or a `j` write x0).
+     * Only the Ripes-style ecall drain looks at it; `undefined` = it has some `writes`.
+     */
+    regWrite?: boolean;
     isLoad: boolean;
     isStore: boolean;
     isBranch: boolean;
@@ -67,7 +72,8 @@ export interface PipelineConfig {
      * Ripes-style system calls: an `ecall` is held in EX until every older
      * instruction still in flight has written its register (Ripes RV5S hazard unit:
      * the syscall handler reads the register file, so outstanding MEM/WB writes
-     * must retire first). Off = the textbook model (the ecall is a plain instruction).
+     * must retire first). The unit looks at RegWrite, not at the destination, so writes
+     * to x0 (nop, j) count too. Off = the textbook model (the ecall is a plain instruction).
      */
     ecallDrain?: boolean;
 }
@@ -233,6 +239,9 @@ export function buildPipeInstr(trace: DatapathTrace, index: number): PipeInstr {
         reads = regs.slice(1).filter(r => !isZeroReg(r));
     }
 
+    // Any destination register, x0 included (stores, plain branches and ecall have none).
+    const regWrite = writes.length > 0 || isLink || (regs.length > 0 && !isStore && !isBranch);
+
     return {
         index,
         pc: trace.pc,
@@ -242,6 +251,7 @@ export function buildPipeInstr(trace: DatapathTrace, index: number): PipeInstr {
         unit,
         reads,
         writes,
+        regWrite,
         isLoad,
         isStore,
         isBranch,
@@ -274,6 +284,7 @@ export function schedulePipeline(
     const rows: PipeRow[] = [];
     const regReady = new Map<string, number>(); // earliest cycle a consumer's EX can use the value
     const pendingWrite = new Map<string, number>(); // last writer's WB cycle per register (for WAW)
+    let zeroWriteWb = 0; // WB cycle of the youngest instruction that writes x0 (ecall drain only)
     const forwards: Forward[] = [];
     // latest writer per register, for detecting bypass (forwarding) edges
     const lastWriter = new Map<string, { index: number; fromCycle: number; fromStage: string; wbCycle: number }>();
@@ -373,6 +384,9 @@ export function schedulePipeline(
             for (const [reg, wb] of pendingWrite) {
                 if (wb >= exStart && (!sysWait || wb > sysWait.wb)) sysWait = { reg, wb };
             }
+            if (zeroWriteWb >= exStart && (!sysWait || zeroWriteWb > sysWait.wb)) {
+                sysWait = { reg: "x0", wb: zeroWriteWb };
+            }
             if (sysWait) {
                 const held = sysWait.wb + 1 - exStart; // cycles EX is held beyond its own
                 syscallStalls += held;
@@ -401,6 +415,7 @@ export function schedulePipeline(
             regReady.set(w, prev != null ? Math.max(prev, ready) : ready);
             pendingWrite.set(w, wbCycle);
         }
+        if (instr.regWrite && instr.writes.length === 0) zeroWriteWb = wbCycle;
 
         // Forwarding (bypass) edges: a still-in-flight producer feeds this EX, so the
         // value is taken from the pipeline (not the register file). Detected against the

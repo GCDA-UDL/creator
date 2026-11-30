@@ -1,0 +1,64 @@
+{
+  "program": "t10_jump_next",
+  "source": "Ripes continuous v2.2.6-106-g5b8a616, --proc RV32_5S",
+  "cycles": 20,
+  "retired": 8,
+  "instrs": [
+    {
+      "asm": "addi x5 x0 1",
+      "taken": false,
+      "if": 0,
+      "wb": 4,
+      "stalls": 0
+    },
+    {
+      "asm": "jal x0 4",
+      "taken": true,
+      "if": 1,
+      "wb": 5,
+      "stalls": 0
+    },
+    {
+      "asm": "beq x5 x5 4",
+      "taken": true,
+      "if": 4,
+      "wb": 8,
+      "stalls": 0
+    },
+    {
+      "asm": "bne x5 x5 4",
+      "taken": false,
+      "if": 7,
+      "wb": 11,
+      "stalls": 0
+    },
+    {
+      "asm": "jal x1 4",
+      "taken": true,
+      "if": 8,
+      "wb": 12,
+      "stalls": 0
+    },
+    {
+      "asm": "addi x6 x5 1",
+      "taken": false,
+      "if": 11,
+      "wb": 15,
+      "stalls": 0
+    },
+    {
+      "asm": "addi x17 x0 10",
+      "taken": false,
+      "if": 12,
+      "wb": 16,
+      "stalls": 0
+    },
+    {
+      "asm": "ecall",
+      "taken": false,
+      "if": 13,
+      "wb": 19,
+      "stalls": 2
+    }
+  ]
+}
