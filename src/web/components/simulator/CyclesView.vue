@@ -9,7 +9,7 @@ recomputes the diagram INSTANTLY without re-running the program.
 <script lang="ts">
 import { defineComponent } from "vue";
 import { coreEvents } from "@/core/events.mts";
-import { architecture } from "@/core/core.mjs";
+import { architecture, status } from "@/core/core.mjs";
 import { DATAPATH_TRACE_EVENT } from "@/core/trace/datapathTrace.mts";
 import {
     getExecutionHistory,
@@ -26,6 +26,7 @@ import {
     type FullPipelineConfig,
 } from "@/core/trace/pipelinePresets.mts";
 import { CYCLES_CONFIG_EVENT, loadCyclesConfig, saveCyclesConfig, saveHistoryLimit } from "./pipelineConfigStore.mts";
+import { pipelineClock } from "./pipelineClock.mts";
 import { LABELS, UI_LANGS, UI_LANG_EVENT, UI_LANG_NAMES, loadUiLang, saveUiLang, type UiLabels, type UiLang } from "./udlLabels.mts";
 
 // The presets and the "effective configuration" rule live in the core (pipelinePresets.mts)
@@ -34,6 +35,9 @@ type CyclesConfig = FullPipelineConfig;
 const PRESETS = PIPELINE_PRESETS;
 const DEFAULTS: CyclesConfig = PIPELINE_PRESETS["P&H textbook"] as CyclesConfig;
 const MAX_ROWS = 250;
+
+/** Last instruction this view placed the clock on: tells whether the engine ran while it was closed. */
+let lastSeen: unknown = null;
 
 export default defineComponent({
     props: {
@@ -47,7 +51,6 @@ export default defineComponent({
             studentMode: false,
             presets: PRESETS,
             tip: { show: false, text: "", x: 0, y: 0 },
-            cursor: 1, // current cycle (manual ▶ step, or following CREATOR's Step)
             live: false, // false = step mode (start at cycle 1); true = show the full timeline
             // executed-instruction history cap (memory bound; programs longer than this
             // keep only their last N instructions, so the grid/stats start mid-program)
@@ -66,9 +69,12 @@ export default defineComponent({
         (coreEvents as any).on("registers-reset", this.onReset);
         window.addEventListener(CYCLES_CONFIG_EVENT, this.onExternalConfig);
         window.addEventListener(UI_LANG_EVENT, this.onLang);
+        this.placeCursor();
+        pipelineClock.active = this.followsClock;
         this.$nextTick(() => this.scrollToCursor());
     },
     beforeUnmount() {
+        pipelineClock.active = false;
         (coreEvents as any).off(DATAPATH_TRACE_EVENT, this.onChange);
         (coreEvents as any).off("registers-reset", this.onReset);
         window.removeEventListener(CYCLES_CONFIG_EVENT, this.onExternalConfig);
@@ -86,6 +92,20 @@ export default defineComponent({
             setExecutionHistoryLimit(v);
             saveHistoryLimit(getExecutionHistoryLimit());
             this.version++;
+        },
+        schedule: {
+            immediate: true,
+            handler(s: PipelineSchedule) {
+                pipelineClock.nextIf = s.nextIf;
+                pipelineClock.lastCycle = s.maxCycle;
+            },
+        },
+        followsClock(v: boolean) {
+            pipelineClock.active = v;
+        },
+        // Step (in the execution buttons) also moves it
+        cursor() {
+            this.$nextTick(() => this.scrollToCursor());
         },
         displayMaxCycle() {
             // in live mode keep the most recent cycles in view as the timeline grows
@@ -149,9 +169,28 @@ export default defineComponent({
         cycleCols(): number[] {
             return Array.from({ length: this.displayMaxCycle }, (_, i) => i + 1);
         },
+        /** Current cycle, shared with the Step button. */
+        cursor: {
+            get(): number {
+                return pipelineClock.cursor;
+            },
+            set(v: number) {
+                pipelineClock.cursor = v;
+            },
+        },
+        /** Step moves the clock: not in Live, nor when the program does not fit in the grid. */
+        followsClock(): boolean {
+            return !this.live && !this.truncated;
+        },
+        /** Last cycle that can be shown: while the program runs, the one before the next IF. */
+        reviewMax(): number {
+            const max = this.displayMaxCycle;
+            if (this.live || this.truncated || pipelineClock.ended || status.execution_index < 0) return max;
+            return Math.min(max, this.schedule.nextIf - 1);
+        },
         /** The cycle the cursor is on: follows the latest cycle in "live" mode. */
         cursorCycle(): number {
-            const max = this.displayMaxCycle;
+            const max = this.reviewMax;
             if (max <= 0) return 0;
             return this.live ? max : Math.min(Math.max(this.cursor, 1), max);
         },
@@ -166,7 +205,8 @@ export default defineComponent({
                 let unit = "";
                 if (cell.stalled) {
                     g = cell.holdStage ?? "ID";
-                } else if (g === "EX" || g === "DIV" || g[0] === "M" || g[0] === "A") {
+                } else if (g === "EX" || g === "DIV" || /^[MA]\d+$/.test(g)) {
+                    // M1..Mn and A1..An are the multiplier and the FP adder; "MEM" is a stage
                     unit = g === "EX" ? "" : g;
                     g = "EX";
                 }
@@ -208,26 +248,34 @@ export default defineComponent({
         },
     },
     methods: {
-        // A new instruction was executed by CREATOR (one engine Step = one instruction).
-        // In step mode the cursor FOLLOWS the engine: it advances to the cycle in which
-        // the just-executed instruction enters the pipeline (its IF), so pressing CREATOR's
-        // Step visibly advances the pipeline one issue at a time. Use ▶ for a finer,
-        // cycle-by-cycle walk (IF→ID→EX→MEM→WB) within/after that.
+        // A new instruction was executed by CREATOR: it enters the pipeline, so in step mode
+        // the cursor goes to its IF cycle. The Step button only executes it when that cycle
+        // is the next one (see pipelineClock); the cycles in between just move the clock.
         onChange() {
             this.version++;
-            if (!this.live) {
-                this.$nextTick(() => {
-                    const rows = this.schedule.rows;
-                    if (rows.length) this.cursor = rows[rows.length - 1].firstCycle;
-                    this.scrollToCursor();
-                });
-            }
+            if (!this.live) this.$nextTick(() => this.cursorToLastFetch());
         },
-        // Program reset → restart the pipeline view at cycle 1 (step mode).
+        cursorToLastFetch() {
+            const history = getExecutionHistory();
+            const rows = this.schedule.rows;
+            lastSeen = history[history.length - 1] ?? null;
+            this.cursor = rows[rows.length - 1]?.firstCycle ?? 0;
+        },
+        // Where the view opens: the cycle it was left at; if the engine ran in between, the
+        // last fetched instruction; for a program that has already ended, cycle 1.
+        placeCursor() {
+            const history = getExecutionHistory();
+            const last = history[history.length - 1] ?? null;
+            if (last !== null && last === lastSeen) return;
+            this.cursorToLastFetch();
+            if (last !== null && status.execution_index < 0) this.cursor = 1;
+        },
+        // Program reset → nothing executed yet (step mode).
         onReset() {
             this.version++;
             this.live = false;
-            this.cursor = 1;
+            lastSeen = null;
+            this.cursor = 0;
             this.$nextTick(() => this.scrollToCursor());
         },
         // Jump back to the first cycle (instruction 1 in IF) and step forward from there.
@@ -258,8 +306,7 @@ export default defineComponent({
         stepCursor(delta: number) {
             const base = this.cursorCycle;
             this.live = false;
-            this.cursor = Math.min(Math.max(base + delta, 1), this.displayMaxCycle);
-            this.$nextTick(() => this.scrollToCursor());
+            this.cursor = Math.min(Math.max(base + delta, 1), this.reviewMax);
         },
         goLive() {
             this.live = true;
@@ -439,27 +486,24 @@ export default defineComponent({
                 <span v-if="forwards.length" class="lg-fwdn">{{ tr.forwards(forwards.length) }}</span>
             </div>
 
-            <p class="cyc-cap">
-                One row per <b>executed instruction</b> — each <b>Step</b> runs one full instruction and the grid grows.
-                Rows overlap like a real pipeline: instruction <i>i</i>+1 is fetched (IF) while <i>i</i> is decoding (ID).
-                A lone instruction takes 5 cycles to drain the pipeline (CPI 5); CPI approaches 1 as more instructions overlap.
-            </p>
+            <p class="cyc-cap">{{ tr.cyclesCaption }}</p>
+            <p class="cyc-cap cyc-regs-note">{{ tr.cyclesRegsNote }}</p>
 
             <p v-if="studentMode" class="cyc-student-hint">
                 Student mode: each <b>stall</b> shows the register the instruction is waiting for — hover it to see in which cycle that value becomes available.
             </p>
-            <p v-if="truncated" class="cyc-trunc">Showing the first {{ gridRows.length }} of {{ schedule.rows.length }} instructions.</p>
+            <p v-if="truncated" class="cyc-trunc">{{ tr.cyclesTruncated(gridRows.length, schedule.rows.length) }}</p>
             <p v-if="historySaturated" class="cyc-trunc">
                 {{ tr.historyFull(historyLimit) }}
             </p>
 
             <!-- Cycle-by-cycle cursor (WinMIPS64-style: advance one clock at a time) -->
             <div class="cyc-cursor">
-                <span class="cyc-cursor-lbl">Cycle step</span>
+                <span class="cyc-cursor-lbl">{{ tr.cycleStep }}</span>
                 <button class="cyc-cbtn" :disabled="cursorCycle <= 1" title="Back to cycle 1 (IF of instr. 1)" @click="cursorToStart">⏮</button>
                 <button class="cyc-cbtn" :disabled="cursorCycle <= 1" title="Previous cycle" @click="stepCursor(-1)">◀</button>
-                <span class="cyc-cnow">{{ cursorCycle }} / {{ displayMaxCycle }}</span>
-                <button class="cyc-cbtn" :disabled="cursorCycle >= displayMaxCycle" title="Next clock cycle" @click="stepCursor(1)">▶</button>
+                <span class="cyc-cnow">{{ cursorCycle }} / {{ reviewMax }}</span>
+                <button class="cyc-cbtn" :disabled="cursorCycle >= reviewMax" title="Next clock cycle" @click="stepCursor(1)">▶</button>
                 <button class="cyc-cbtn cyc-clive" :class="{ active: live }" title="Show the whole timeline" @click="goLive">Live</button>
                 <span class="cyc-cursor-hint">{{ tr.cursorHint }}</span>
             </div>

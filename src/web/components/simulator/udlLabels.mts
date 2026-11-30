@@ -65,8 +65,8 @@ const en = {
     cyclesBranch: "Branch resolved in",
     cyclesBranchTitle:
         "Stage where the branch is resolved (predict-not-taken): ID=1, EX=2, MEM=3 bubbles",
-    cyclesBranchID: "ID (1 cycle · P&H)",
-    cyclesBranchEX: "EX (2 cycles · WinMIPS64 / Ripes)",
+    cyclesBranchID: "ID (1 cycle · P&H / WinMIPS64)",
+    cyclesBranchEX: "EX (2 cycles · Ripes)",
     cyclesBranchMEM: "MEM (3 cycles · base)",
     forwards: (n: number) =>
         `${n} forwarding(s) — hover the marked cells`,
@@ -78,7 +78,14 @@ const en = {
     historyFull: (n: number) =>
         `The history is full (${n} instructions): the timeline covers only the last ones executed. Raise "Max. history" in Pipeline config and run again to see the whole program.`,
     cursorHint:
-        "▶ = one clock cycle (IF→ID→EX→MEM→WB); CREATOR's Step advances one instruction (it enters IF); Live = everything",
+        "Step = one clock cycle, as F7 in WinMIPS64 (up to the last WB); ◀ ▶ move through the cycles without executing anything; Live = everything, one instruction per Step",
+    cycleStep: "Clock cycle",
+    cyclesCaption:
+        "One row per executed instruction. Rows overlap as in a real pipeline: the next instruction is fetched (IF) while the previous one is decoded (ID). A lone instruction takes 5 cycles (CPI 5); the CPI approaches 1 as more instructions overlap.",
+    cyclesRegsNote:
+        "Registers and memory already show the result of every instruction that has entered IF: CREATOR executes it whole at that moment and this diagram gives its timing.",
+    cyclesTruncated: (shown: number, total: number) =>
+        `Showing the first ${shown} of ${total} instructions; from here Step is one instruction.`,
 };
 
 /** The label set: one entry per text of the two views. */
@@ -126,8 +133,8 @@ const es: UiLabels = {
     cyclesBranch: "Branch resuelto en",
     cyclesBranchTitle:
         "Etapa donde se resuelve el salto (predict-not-taken): ID=1, EX=2, MEM=3 burbujas",
-    cyclesBranchID: "ID (1 ciclo · P&H)",
-    cyclesBranchEX: "EX (2 ciclos · WinMIPS64 / Ripes)",
+    cyclesBranchID: "ID (1 ciclo · P&H / WinMIPS64)",
+    cyclesBranchEX: "EX (2 ciclos · Ripes)",
     cyclesBranchMEM: "MEM (3 ciclos · base)",
     forwards: n => `${n} forwarding(s) — pasa el ratón por las celdas marcadas`,
     fwdTo: (reg, to) => `→ forwarding ${reg} a la instrucción ${to}`,
@@ -137,7 +144,14 @@ const es: UiLabels = {
     historyFull: n =>
         `El historial está lleno (${n} instrucciones): la línea de tiempo cubre solo las últimas ejecutadas. Sube "Historial máx." en Pipeline config y vuelve a ejecutar para ver el programa completo.`,
     cursorHint:
-        "▶ = un ciclo de reloj (IF→ID→EX→MEM→WB); el Step de CREATOR avanza una instrucción (entra en IF); Live = todo",
+        "Step = un ciclo de reloj, como F7 en WinMIPS64 (hasta el último WB); ◀ ▶ recorren los ciclos sin ejecutar nada; Live = todo, con una instrucción por Step",
+    cycleStep: "Ciclo de reloj",
+    cyclesCaption:
+        "Una fila por instrucción ejecutada. Las filas se solapan como en un cauce real: la siguiente instrucción se busca (IF) mientras la anterior se decodifica (ID). Una instrucción sola tarda 5 ciclos (CPI 5); el CPI se acerca a 1 cuantas más se solapan.",
+    cyclesRegsNote:
+        "Los registros y la memoria ya muestran el resultado de toda instrucción que ha entrado en IF: CREATOR la ejecuta entera en ese momento y este diagrama da sus tiempos.",
+    cyclesTruncated: (shown, total) =>
+        `Se muestran las primeras ${shown} de ${total} instrucciones; a partir de aquí Step es una instrucción.`,
 };
 
 export const LABELS: Record<UiLang, UiLabels> = { en, es };

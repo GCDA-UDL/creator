@@ -64,7 +64,8 @@ export interface PipelineConfig {
      * Pipeline stage in which a conditional branch is resolved (predict-not-taken).
      * This sets the taken-branch penalty, following Patterson & Hennessy COD:
      *   - "ID"  → 1 bubble  (the textbook optimized pipeline; resolve in decode), DEFAULT.
-     *   - "EX"  → 2 bubbles (WinMIPS64-style intermediate).
+     *             WinMIPS64 also charges 1 branch-taken stall.
+     *   - "EX"  → 2 bubbles (Ripes RV5S).
      *   - "MEM" → 3 bubbles (the un-optimized base pipeline).
      */
     branchStage?: "ID" | "EX" | "MEM";
@@ -157,6 +158,8 @@ export interface PipelineSchedule {
     stats: PipelineStats;
     maxCycle: number;
     forwards: Forward[];
+    /** Cycle in which the instruction that follows the last row would enter IF. */
+    nextIf: number;
 }
 
 /** True for the architectural zero register across the ISAs CREATOR ships. */
@@ -511,5 +514,5 @@ export function schedulePipeline(
         syscallStalls,
         codeSize: pcs.size,
     };
-    return { rows, stats, maxCycle, forwards };
+    return { rows, stats, maxCycle, forwards, nextIf };
 }

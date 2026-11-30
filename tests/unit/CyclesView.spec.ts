@@ -3,14 +3,16 @@
  * says about the model's output — stall explanations, statistic labels, presets.
  * Run: `npm run test:unit`.
  */
-import { describe, it, expect, beforeEach } from "vitest";
-import { mount } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { enableAutoUnmount, mount } from "@vue/test-utils";
 import CyclesView from "@/web/components/simulator/CyclesView.vue";
 import { coreEvents } from "@/core/events.mts";
 import { startExecutionHistory, clearExecutionHistory } from "@/core/trace/executionHistory.mts";
 import { DATAPATH_TRACE_EVENT, type DatapathTrace } from "@/core/trace/datapathTrace.mts";
 import { PIPELINE_PRESETS } from "@/core/trace/pipelinePresets.mts";
 import { saveCyclesConfig } from "@/web/components/simulator/pipelineConfigStore.mts";
+import { pipelineClock } from "@/web/components/simulator/pipelineClock.mts";
+import { status } from "@/core/core.mjs";
 
 type Emitter = { emit: (type: string, event: unknown) => void };
 
@@ -43,10 +45,14 @@ const mountLive = async () => {
 
 const add = (rd: string) => trace(`add ${rd}, x0, x0`, { rd, rs1: "x0", rs2: "x0" });
 
+enableAutoUnmount(afterEach);
+
 beforeEach(() => {
     localStorage.clear();
     clearExecutionHistory();
     startExecutionHistory();
+    status.execution_index = 0; // the program has not finished
+    pipelineClock.ended = false;
     pc = 0;
 });
 
@@ -103,5 +109,125 @@ describe("CyclesView — statistics and presets", () => {
         const w = await mountLive();
         const card = w.findAll(".cyc-stats .stat").find(s => s.text().includes("Branch-taken"));
         expect(card?.find(".n").text()).toBe("1"); // branch in ID, no delay slot on RISC-V
+    });
+});
+
+/** lw + dependent add + sub: cycles 1-8, one load-use bubble (add waits in ID in cycle 4). */
+const loadUse = () => [
+    trace("lw x6, 0(x5)", { rd: "x6", rs1: "x5", imm: "0" }, { type: "Memory access", format: "I" }),
+    trace("add x7, x6, x6", { rd: "x7", rs1: "x6", rs2: "x6" }),
+    trace("sub x28, x7, x6", { rd: "x28", rs1: "x7", rs2: "x6" }),
+];
+
+const mountStep = async () => {
+    const w = mount(CyclesView, { global: { stubs: { "font-awesome-icon": true } } });
+    await w.vm.$nextTick();
+    return w;
+};
+type Wrapper = Awaited<ReturnType<typeof mountStep>>;
+
+const boxes = (w: Wrapper) =>
+    Object.fromEntries(
+        w.findAll(".cyc-pipe .pbox").map(b => [b.find(".pstage").text(), b.find(".pocc").text()]),
+    );
+const button = (w: Wrapper, label: string) => w.findAll(".cyc-cbtn").find(b => b.text() === label)!;
+const press = async (w: Wrapper, label: string, times = 1) => {
+    for (let i = 0; i < times; i++) await button(w, label).trigger("click");
+};
+
+describe("CyclesView — pipeline window", () => {
+    it("an instruction in MEM is in the MEM box and leaves EX to the next one", async () => {
+        run([add("x1"), add("x2"), add("x3"), add("x4")]);
+        status.execution_index = -2;
+        const w = await mountStep();
+        await press(w, "▶", 3); // cycle 4
+        expect(boxes(w)).toEqual({ IF: "add", ID: "add", EX: "add", MEM: "add", WB: "—" });
+    });
+
+    it("a multiplier stage is still shown in EX, with its unit", async () => {
+        run([trace("mul x1, x2, x3", { rd: "x1", rs1: "x2", rs2: "x3" }, { unit: "mul" })]);
+        status.execution_index = -2;
+        const w = await mountStep();
+        await press(w, "▶", 2); // cycle 3 = M1
+        expect(boxes(w)["EX · M1"]).toBe("mul");
+    });
+});
+
+describe("CyclesView — clock shared with the Step button", () => {
+    it("publishes the fetch cycle of the next instruction and the last cycle", async () => {
+        run(loadUse());
+        await mountStep();
+        expect(pipelineClock.active).toBe(true);
+        expect(pipelineClock.lastCycle).toBe(8);
+        expect(pipelineClock.nextIf).toBe(5);
+    });
+
+    it("opened in the middle of a program it shows the last fetched instruction", async () => {
+        run(loadUse());
+        await mountStep();
+        expect(pipelineClock.cursor).toBe(4); // IF of sub: one bubble after the IF of add
+    });
+
+    it("opened after the program has ended it starts at cycle 1", async () => {
+        run(loadUse());
+        status.execution_index = -2;
+        await mountStep();
+        expect(pipelineClock.cursor).toBe(1);
+    });
+
+    it("keeps the cycle when the user leaves the view and comes back", async () => {
+        run(loadUse());
+        status.execution_index = -2;
+        const w = await mountStep();
+        await press(w, "▶", 4);
+        w.unmount();
+        expect(pipelineClock.active).toBe(false);
+        await mountStep();
+        expect(pipelineClock.cursor).toBe(5);
+    });
+
+    it("while the program runs, ▶ does not go past the cycles already determined", async () => {
+        run(loadUse());
+        const w = await mountStep();
+        expect(w.find(".cyc-cnow").text()).toBe("4 / 4");
+        expect(button(w, "▶").attributes("disabled")).toBeDefined();
+    });
+
+    it("when the program stops without another instruction, ▶ can show the rest", async () => {
+        run(loadUse());
+        const w = await mountStep();
+        status.execution_index = -1; // e.g. the program ran past its last instruction
+        pipelineClock.ended = true;
+        await w.vm.$nextTick();
+        expect(w.find(".cyc-cnow").text()).toBe("4 / 8");
+        expect(button(w, "▶").attributes("disabled")).toBeUndefined();
+    });
+
+    it("in Live the Step button runs instructions, not cycles", async () => {
+        run(loadUse());
+        const w = await mountStep();
+        await press(w, "Live");
+        expect(pipelineClock.active).toBe(false);
+    });
+
+    it("a program too long for the grid goes back to one instruction per Step", async () => {
+        run(Array.from({ length: 251 }, () => add("x1")));
+        await mountStep();
+        expect(pipelineClock.active).toBe(false);
+    });
+
+    it("says that registers and memory are ahead of the diagram", async () => {
+        run(loadUse());
+        const w = await mountStep();
+        expect(w.find(".cyc-regs-note").text()).toContain("IF");
+    });
+
+    it("a reset goes back to the start", async () => {
+        run(loadUse());
+        const w = await mountStep();
+        (coreEvents as unknown as Emitter).emit("registers-reset", undefined);
+        await w.vm.$nextTick();
+        expect(pipelineClock.cursor).toBe(0);
+        expect(pipelineClock.nextIf).toBe(1);
     });
 });

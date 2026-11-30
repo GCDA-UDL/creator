@@ -44,7 +44,8 @@ bun run dev:web           # http://localhost:5173 unless --port is given
 2. **Examples** → set *UdL · Test Pipeline (Cycles)* → *Pipeline 02 · Load-use*.
 3. Open **Datapath → Schematic** and press **Step**; use ◀ ▶ to walk the phases. Choose the drawing
    in **Style**.
-4. Press **Run** and open **Datapath → Cycles**; in **Pipeline config** choose a preset
+4. Press **Reset**, open **Datapath → Cycles** and press **Step** once per clock cycle (or **Run** for
+   the whole program); in **Pipeline config** choose a preset
    (*P&H textbook*, *MIPS classic*, *No forwarding*, *Predicted (BTB)*, *Ripes (RV5S)*).
 
 The labels of both views are in English or Spanish. They follow the language of the browser and can
@@ -65,7 +66,7 @@ be changed in **Display** (Schematic) or **Pipeline config** (Cycles).
 
 ## Relation to the upstream code
 
-The extension is additive. Three behaviours of the application change:
+The extension is additive. Four behaviours of the application change:
 
 - `li` on RV32 expands like the RISC-V toolchains by default (`addi`, `lui`, or `lui` + `addi`);
   `config.li_expansion: lui_addi` in the architecture YAML restores the previous expansion.
@@ -75,6 +76,11 @@ The extension is additive. Three behaviours of the application change:
   while stepping zeroed the memory, reloaded the data segment and dropped the highlight of the
   current instruction. The Datapath tab also shows the last executed instruction when it is
   opened in the middle of a session (`tests/e2e/debug-state.spec.ts`).
+- while the Cycles view is open, *Step* is one clock cycle, as F7 in WinMIPS64: the next instruction
+  is executed when its IF cycle arrives, stalls and bubbles only move the clock, and *Step* goes on
+  until the last WB (`pipelineClock.mts`, `tests/e2e/cycles-clock.spec.ts`). The engine still executes
+  whole instructions, so registers and memory are ahead of the diagram; the view says so. In every
+  other view, in *Live* and beyond 250 instructions, *Step* is one instruction.
 
 ## Validation
 
