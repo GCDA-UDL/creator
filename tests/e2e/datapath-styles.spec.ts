@@ -82,6 +82,10 @@ test.describe("Datapath drawing styles (CREATOR / Ripes)", () => {
         await expect(page.locator(".dp-svg")).toContainText("stall ×1");
         await expect(page.locator(".dp-svg")).toContainText("rs1 ← WB");
         await expect(page.locator(".dp-wires .wfwd")).toHaveCount(1);
+        // the live state must be legible: lit blocks at full opacity, values in the chosen colour
+        await expect(page.locator(".dp-svg .stage.unit-on").first()).toHaveCSS("opacity", "1");
+        await expect(page.locator(".dp-svg .stage.active").first()).toHaveCSS("opacity", "1");
+        await expect(page.locator(".dp-svg text.note.val").first()).toHaveCSS("fill", "rgb(79, 195, 247)");
         await page.locator(".dp-schematic").screenshot({ path: "tests/e2e/__screenshots__/riscv-ripes-live.png" });
     });
 

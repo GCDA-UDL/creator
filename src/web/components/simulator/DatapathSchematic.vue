@@ -823,7 +823,7 @@ export default defineComponent({
 .theme-ripes { background: #2b2b2b; border-color: #3c3c3c; }
 .theme-ripes .hd { fill: #e6e6e6; }
 .theme-ripes .lbl { fill: #bdbdbd; }
-.theme-ripes .note { fill: #9e9e9e; }
+.theme-ripes .note:not(.val) { fill: #9e9e9e; }
 .theme-ripes .dp-sep line { stroke: rgba(255, 255, 255, 0.22); }
 .theme-ripes .dp-pipereg rect { fill: #6f6f6f; opacity: 0.95; }
 .theme-ripes .blk { fill: #8e8e8e; stroke: #d6d6d6; }
@@ -832,7 +832,7 @@ export default defineComponent({
 .theme-ripes .dp-wires .wb { stroke: #a8a8a8; }
 .theme-ripes .dp-wires .won { stroke: var(--dp-active-color, #ffb300); }
 .theme-ripes .dp-wires .wfwd { stroke: #66bb6a; }
-.theme-ripes .stage { opacity: 0.55; }
+.theme-ripes .stage:not(.active) { opacity: 0.55; }
 .theme-ripes .dp-qmarks circle { stroke: #fff; }
 
 .dp-note-cap { font-size: 0.72rem; color: rgba(var(--bs-body-color-rgb), 0.6); margin: 0; }
