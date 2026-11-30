@@ -53,6 +53,8 @@ function pipeInstrFromRipes(asm: string, taken: boolean, index: number): PipeIns
     const isStore = STORE.test(mnemonic);
     const isBranch = BRANCH.test(mnemonic);
     const nz = (r: string) => r !== "x0";
+    // RegWrite is asserted for every destination, x0 included (Ripes' ecall hazard looks at it)
+    const regWrite = regs.length > 0 && !isStore && (!isBranch || mnemonic.startsWith("jal"));
     let writes: string[] = [];
     let reads: string[] = [];
     if (mnemonic === "jal" || mnemonic === "jalr") {
@@ -73,6 +75,7 @@ function pipeInstrFromRipes(asm: string, taken: boolean, index: number): PipeIns
         unit: unitOf(mnemonic),
         reads,
         writes,
+        regWrite,
         isLoad,
         isStore,
         isBranch,
@@ -81,8 +84,8 @@ function pipeInstrFromRipes(asm: string, taken: boolean, index: number): PipeIns
 }
 
 describe("Ripes RV32_5S parity (fixtures from Ripes CLI)", () => {
-    it("has the eight comparison programs", () => {
-        expect(fixtures.length).toBeGreaterThanOrEqual(8);
+    it("has the ten comparison programs", () => {
+        expect(fixtures.length).toBeGreaterThanOrEqual(10);
     });
 
     for (const fx of fixtures) {

@@ -3,7 +3,7 @@
  * Mounts DatapathSchematic with mock traces and asserts the rendered SVG.
  * Run: `npm run test:unit`.
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import DatapathSchematic from "@/web/components/simulator/DatapathSchematic.vue";
 
@@ -27,6 +27,9 @@ const riscvTrace = {
     extensions: ["I", "M", "F", "D"],
     branchTaken: false,
 } as any;
+
+// These tests assert the Spanish labels (course material); English ones: udlLabels.spec.ts.
+beforeEach(() => localStorage.setItem("creator-udl-lang", "es"));
 
 const mountWith = (props: Record<string, unknown>) =>
     mount(DatapathSchematic, {

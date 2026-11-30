@@ -16,7 +16,7 @@ a `datapath:` block lets a **custom architecture** ship its own drawing.
 ## Drawing styles (RISC-V: CREATOR / Ripes)
 
 A plugin may ship **several built-in specs**, one per *style*; the Schematic view then
-shows an **Estilo** selector (persisted in `localStorage["creator-dp-style"]`):
+shows a **Style** (*Estilo*) selector (persisted in `localStorage["creator-dp-style"]`):
 
 | style | spec | what it depicts |
 |---|---|---|
@@ -39,8 +39,8 @@ Fields that make a drawing *live* beyond stages/values (all optional):
   `"fwd"` (`role` = rs1/rs2: the forwarding source chosen, `ID` / `MEM` / `WB`).
 - `theme: "ripes"` — dark canvas, grey components, light wires.
 - `memAddr` / `memData` — anchors for the **effective address** and the **datum** of a
-  load/store (`dir = 0x…`, `dato = …`, drawn while MEM is active); `cond` — the evaluated
-  branch condition (`cond = 1/0`, EX); `nextPc` — `PC ← target · tomado / no tomado`, drawn
+  load/store (`addr = 0x…`, `data = …`, drawn while MEM is active); `cond` — the evaluated
+  branch condition (`cond = 1/0`, EX); `nextPc` — `PC ← target · taken / not taken`, drawn
   once the drawing's `branchStage` is reached (or the instruction's last phase when it has
   no such stage, e.g. a branch under the P&H drawing that resolves in MEM).
 
@@ -57,6 +57,12 @@ They are computed from the same pure pipeline model as the Cycles view
 configuration shared through `pipelineConfigStore.mts` and the same presets and
 effective-configuration rule (`src/core/trace/pipelinePresets.mts`: missing knobs take
 the textbook defaults, the delay slot applies only on MIPS) — no engine changes.
+
+## Interface language
+
+The labels of the Schematic and Cycles views are in English or Spanish ([`udlLabels.mts`](../udlLabels.mts)).
+They follow the browser (`es`, `ca`, `gl`, `eu` → Spanish; anything else → English) until the user picks a
+language in *Display* or *Pipeline config* (`localStorage["creator-udl-lang"]`, shared by both views).
 
 ## Where it lives
 

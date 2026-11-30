@@ -326,6 +326,21 @@ describe("Ripes parity — ecall drain, link register, Sys stalls", () => {
         expect(s.stats.cycles).toBe(9);
     });
 
+    it("ecallDrain ON also waits for writes to x0 (nop, j): RegWrite is asserted whatever the destination", () => {
+        const nop = () => I({ asm: "addi x0, x0, 0", mnemonic: "addi", writes: [], regWrite: true });
+        const prog = () => {
+            _i = 0;
+            return [I({ asm: "addi x17, x0, 10", mnemonic: "addi", writes: ["x17"] }), nop(), nop(), nop(), I({ asm: "ecall", mnemonic: "ecall" })];
+        };
+        const s = schedulePipeline(prog(), cfg({ ecallDrain: true }));
+        expect(s.stats.cycles).toBe(11); // Ripes CLI: li a7,10 / nop / nop / nop / ecall → 11 cycles
+        const held = s.rows[4].cells.filter(c => c.stalled);
+        expect(held).toHaveLength(2);
+        expect(held.every(c => c.waitFor === "x0" && c.holdStage === "EX")).toBe(true);
+        // the textbook model does not care
+        expect(schedulePipeline(prog(), cfg()).stats.cycles).toBe(9);
+    });
+
     it("RIPES_PIPELINE_CONFIG: branch in EX, single-cycle units, ecall drain", () => {
         expect(RIPES_PIPELINE_CONFIG.branchStage).toBe("EX");
         expect(RIPES_PIPELINE_CONFIG.mulLatency).toBe(1);
@@ -526,6 +541,17 @@ describe("buildPipeInstr — execution unit and MIPS accumulator (audit P3, P4)"
         const p = T({ asm: "mult $6, $5", unit: "mul", operands: { rt: "$6", rs: "$5" } });
         expect(p.reads.sort()).toEqual(["$5", "$6"]);
         expect(p.writes).toEqual(["HI", "LO"]);
+    });
+
+    it("regWrite: asserted for any destination (x0 included), not for stores, branches and ecall", () => {
+        expect(T({ asm: "addi x0, x0, 0", operands: { rd: "x0", rs1: "x0", imm: "0" } }).regWrite).toBe(true);
+        expect(T({ asm: "add x5, x6, x7", operands: { rd: "x5", rs1: "x6", rs2: "x7" } }).regWrite).toBe(true);
+        expect(T({ asm: "lw x0, 0(x10)", operands: { rd: "x0", rs1: "x10", imm: "0" } }).regWrite).toBe(true);
+        expect(T({ asm: "jal x0, 8", operands: { rd: "x0", imm: "8" } }).regWrite).toBe(true);
+        expect(T({ asm: "jalr x0, x1, 0", operands: { rd: "x0", rs1: "x1", imm: "0" } }).regWrite).toBe(true);
+        expect(T({ asm: "sw x5, 0(x10)", operands: { rs2: "x5", rs1: "x10", imm: "0" } }).regWrite).toBe(false);
+        expect(T({ asm: "beq x5, x6, 8", operands: { rs1: "x5", rs2: "x6", imm: "8" } }).regWrite).toBe(false);
+        expect(T({ asm: "ecall", operands: {} }).regWrite).toBe(false);
     });
 
     it("MIPS two-operand div writes HI/LO; the three-operand form and RISC-V div write rd", () => {
