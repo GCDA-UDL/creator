@@ -25,6 +25,7 @@ import {
   watch,
   type PropType,
   onUnmounted,
+  nextTick,
 } from "vue";
 import {
   architecture,
@@ -47,6 +48,7 @@ import { show_notification } from "@/web/utils.mjs";
 import type { Instruction } from "@/core/assembler/assembler";
 import { coreEvents, CoreEventTypes } from "@/core/events.mts";
 import { sailexec, SailExecute } from "@/core/executor/sailSimRV/sailExecutor.mjs";
+import { clockAction, clockToEnd, pipelineClock, tickClock } from "./pipelineClock.mts";
 
 const props = defineProps({
   instructions: {
@@ -95,6 +97,23 @@ const instruction_values = computed({
     setInstructions(value);
   },
 });
+
+// The program has ended but, in the Cycles view, its last instructions are still in the pipeline
+const draining = computed(
+  () => isFinished.value && clockAction(pipelineClock, true) === "advance",
+);
+
+// The Cycles view can show every remaining cycle once nothing else is going to be fetched
+watch(
+  [isFinished, hasError],
+  ([finished, failed]) => {
+    pipelineClock.ended = finished || failed;
+  },
+  { immediate: true },
+);
+
+// What the buttons show as the end of the program
+const showFinished = computed(() => isFinished.value && !draining.value);
 
 const accesskey_prefix = computed(() => {
   if (props.os === "Mac") {
@@ -291,6 +310,15 @@ function reset() {
   execution_UI_reset();
 
   coreEvents.emit('arduino-reset');
+}
+
+// Step button: one instruction or, in the Cycles view, one clock cycle (see pipelineClock.mts)
+function step_button() {
+  if (clockAction(pipelineClock, isFinished.value) === "advance") {
+    tickClock(pipelineClock);
+  } else {
+    execute_instruction();
+  }
 }
 
 function execute_instruction() {
@@ -522,6 +550,8 @@ function execute_program_packed() {
 
       if (status.execution_index === -2) {
         isFinished.value = true;
+        // after the views have followed the last instruction
+        nextTick(() => clockToEnd(pipelineClock));
       } else if (status.execution_index === -1) {
         hasError.value = true;
         errorMessage.value =
@@ -572,13 +602,13 @@ defineExpose({
         class="sim-button"
         :class="{
           'sim-button-dark': dark,
-          'is-hidden': isFinished || hasError,
+          'is-hidden': showFinished || hasError,
         }"
         accesskey="a"
-        :disabled="instruction_disable || isFinished || hasError"
+        :disabled="((instruction_disable || isFinished) && !draining) || hasError"
         :title="`${accesskey_prefix}A`"
-        :tabindex="isFinished || hasError ? -1 : 0"
-        @click="execute_instruction"
+        :tabindex="showFinished || hasError ? -1 : 0"
+        @click="step_button"
       >
         <font-awesome-icon
           :icon="['fas', 'forward-step']"
@@ -592,7 +622,7 @@ defineExpose({
         class="sim-button"
         :class="{
           'sim-button-dark': dark,
-          'is-hidden': isFinished || hasError,
+          'is-hidden': showFinished || hasError,
         }"
         accesskey="r"
         :disabled="run_disable || isFinished || hasError"
@@ -605,7 +635,7 @@ defineExpose({
       </button>
 
       <button
-        v-if="isFinished || hasError"
+        v-if="showFinished || hasError"
         id="executionStatusButton"
         class="sim-button big-button"
         :class="{
