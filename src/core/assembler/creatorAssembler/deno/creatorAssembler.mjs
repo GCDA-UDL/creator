@@ -27,9 +27,11 @@ import * as wasmModules from "./wasm/creator_assembler.js";
  * @param {string} code - Assembly code to compile
  * @param {boolean} library - Whether this is a library compilation
  * @param {boolean} ansi_color - Whether to use ANSI or HTML colors (default: ANSI)
+ * @param {{dryRun?: boolean}} [options] - `dryRun: true` checks the source without touching
+ *   the simulator state (see `assembleCreatorProgram`)
  * @returns {Object} Compilation result
  */
-export function assembleCreator(code, library, ansi_color = true) {
+export function assembleCreator(code, library, ansi_color = true, options = {}) {
     // Call the common base implementation
-    return assembleCreatorBase(code, library, wasmModules, ansi_color);
+    return assembleCreatorBase(code, library, wasmModules, ansi_color, options);
 }
