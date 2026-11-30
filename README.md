@@ -68,6 +68,11 @@ It adds two teaching views of the running program to the **Datapath** tab of the
 - **Cycles**: the instruction × cycle diagram of a configurable five-stage pipeline (forwarding, stage that resolves
   branches, unit latencies, branch-target buffer, delay slot), with presets such as *P&H textbook* and *Ripes (RV5S)*.
 
+The fork also ships the programs of the EC2 course material of the Universitat de Lleida as example sets of RISC-V
+(RV32IMFD): **Examples** → *UdL · EC2 · Sessió 1 … 4*, *Pràctica 2 (Joc del Penjat)*, *Llibre cap. 2 / cap. 3* and
+*Teoria (CREATOR-V2)*, 100 programs with their source and context in the header; see
+[`examples/udl-ec2/README.md`](examples/udl-ec2/README.md).
+
 They work with the native RISC-V (RV32IMFD, RV64IMFD) and MIPS-32 architectures; the Sail architectures and Z80 run as in
 upstream CREATOR, without live data in these views. Scope, quick start, source map, tests and funding are in
 [`docs/udl-visual-architecture.md`](docs/udl-visual-architecture.md). The rest of this file is the README of upstream CREATOR.

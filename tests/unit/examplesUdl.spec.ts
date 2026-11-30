@@ -18,7 +18,7 @@ interface SetEntry { name: string; id: string; architecture: string; url: string
 interface Example { name: string; id: string; url: string; description: string }
 
 const allSets: SetEntry[] = JSON.parse(readFileSync(ex("examples/example_set.json"), "utf8"));
-const udlSets = allSets.filter(s => s.id.startsWith("udl-"));
+const udlSets = allSets.filter(s => s.url.startsWith("examples/udl-tests/"));
 
 describe("UdL example sets — registration", () => {
     it("registers exactly 5 UdL groups, all for RISC-V (RV32IMFD)", () => {

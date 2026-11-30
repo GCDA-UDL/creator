@@ -1,0 +1,56 @@
+[
+  {
+    "name": "S4 · Exemple 1",
+    "id": "s4e1",
+    "url": "examples/udl-ec2/s4/s4_ex1_suma.s",
+    "description": "Suma mitjançant una subrutina (jal / ret)"
+  },
+  {
+    "name": "S4 · Exemple 2",
+    "id": "s4e2",
+    "url": "examples/udl-ec2/s4/s4_ex2_maxim.s",
+    "description": "Màxim de dos nombres mitjançant una subrutina"
+  },
+  {
+    "name": "S4 · Exemple 3",
+    "id": "s4e3",
+    "url": "examples/udl-ec2/s4/s4_ex3_pila.s",
+    "description": "Desar i restaurar registres a la pila — mireu Memory › STACK"
+  },
+  {
+    "name": "S4 · Exemple 4",
+    "id": "s4e4",
+    "url": "examples/udl-ec2/s4/s4_ex4_locals.s",
+    "description": "Subrutina amb variables locals"
+  },
+  {
+    "name": "S4 · Solució Exercici 1",
+    "id": "s4x1sol",
+    "url": "examples/udl-ec2/s4/s4_sol_exercici1_factorial_it.s",
+    "description": "Càlcul iteratiu del factorial (mul)"
+  },
+  {
+    "name": "S4 · Solució Exercici 2",
+    "id": "s4x2sol",
+    "url": "examples/udl-ec2/s4/s4_sol_exercici2_factorial_rec.s",
+    "description": "Càlcul recursiu del factorial (tres marcs a la pila)"
+  },
+  {
+    "name": "S4 · Annex 3",
+    "id": "s4a3",
+    "url": "examples/udl-ec2/s4/s4_annex3_programa_documentat.s",
+    "description": "Exemple d'estructuració i documentació d'un programa RISC-V"
+  },
+  {
+    "name": "S4 · Annex 4 · Exemple 1",
+    "id": "s4a4e1",
+    "url": "examples/udl-ec2/s4/s4_annex4_ex1_imbricades.s",
+    "description": "Crides imbricades a subrutines (ra desat a la pila)"
+  },
+  {
+    "name": "S4 · Annex 4 · Exemple 2",
+    "id": "s4a4e2",
+    "url": "examples/udl-ec2/s4/s4_annex4_ex2_sumatori.s",
+    "description": "Recursivitat: sumatori d'un nombre natural"
+  }
+]

@@ -12,7 +12,7 @@ interface SetEntry { name: string; id: string; architecture: string; url: string
 interface Example { name: string; id: string; url: string }
 
 const allSets: SetEntry[] = JSON.parse(readFileSync(ex("examples/example_set.json"), "utf8"));
-const udlSets = allSets.filter(s => s.id.startsWith("udl-"));
+const udlSets = allSets.filter(s => s.url.startsWith("examples/udl-tests/"));
 
 for (const set of udlSets) {
     const examples: Example[] = JSON.parse(readFileSync(ex(set.url), "utf8"));

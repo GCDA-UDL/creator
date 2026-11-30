@@ -1,0 +1,104 @@
+[
+  {
+    "name": "Diapositiva 4",
+    "id": "t04",
+    "url": "examples/udl-ec2/teoria/t04_estructura_programa.s",
+    "description": "Estructura bàsica d'un programa"
+  },
+  {
+    "name": "Diapositiva 11",
+    "id": "t11",
+    "url": "examples/udl-ec2/teoria/t11_constants_li.s",
+    "description": "Carregar constants: li i el límit de 12 bits (errata 0xC0FFEE01 corregida)"
+  },
+  {
+    "name": "Diapositiva 14",
+    "id": "t14",
+    "url": "examples/udl-ec2/teoria/t14_calcul_registres.s",
+    "description": "Exemple pràctic de càlcul en registres · add, addi, div, ecall, mul, sub"
+  },
+  {
+    "name": "Diapositiva 16",
+    "id": "t16",
+    "url": "examples/udl-ec2/teoria/t16_coma_flotant.s",
+    "description": "Operar amb float (.s) i double (.d): flw, fmul.s, ecall 2"
+  },
+  {
+    "name": "Diapositiva 19",
+    "id": "t19",
+    "url": "examples/udl-ec2/teoria/t19_cadenes_vectors.s",
+    "description": "Representació de cadenes i vectors en RAM (.align 2 afegit abans de .word)"
+  },
+  {
+    "name": "Diapositiva 23",
+    "id": "t23",
+    "url": "examples/udl-ec2/teoria/t23_offsets.s",
+    "description": "Desplaçaments (offsets) i vista de memòria · addi, auipc, ecall, sw"
+  },
+  {
+    "name": "Diapositiva 24",
+    "id": "t24",
+    "url": "examples/udl-ec2/teoria/t24_ecall_basic.s",
+    "description": "Comunicació amb l'usuari (ecall bàsic) · addi, auipc, ecall"
+  },
+  {
+    "name": "Diapositiva 27",
+    "id": "t27",
+    "url": "examples/udl-ec2/teoria/t27_condicionals.s",
+    "description": "Traducció d'estructures condicionals · addi, beq, bge, bne, ecall"
+  },
+  {
+    "name": "Diapositiva 28",
+    "id": "t28",
+    "url": "examples/udl-ec2/teoria/t28_bucles.s",
+    "description": "Estructures iteratives (bucles) · add, addi, auipc, beq, bge, ecall, lb"
+  },
+  {
+    "name": "Diapositiva 29",
+    "id": "t29",
+    "url": "examples/udl-ec2/teoria/t29_punters_cadenes.s",
+    "description": "Aritmètica de punters (I): cadenes de text · addi, auipc, beq, ecall, lbu, sb"
+  },
+  {
+    "name": "Diapositiva 35",
+    "id": "t35",
+    "url": "examples/udl-ec2/teoria/t35_tipus_subrutines.s",
+    "description": "Tipus de subrutines: fulla i no fulla (context: a0 = 7, a1 = 12 → imprimeix 24)"
+  },
+  {
+    "name": "Diapositiva 37 (a)",
+    "id": "t37a",
+    "url": "examples/udl-ec2/teoria/t37a_sentinel_max_erroni.s",
+    "description": "Sentinel: versió ERRÒNIA de max (modifica s1 sense desar-lo, no restaura s0 ni sp) — premeu Sentinel"
+  },
+  {
+    "name": "Diapositiva 37 (b)",
+    "id": "t37b",
+    "url": "examples/udl-ec2/teoria/t37b_sentinel_max_correcte.s",
+    "description": "Sentinel: versió CORRECTA de max (desa i restaura s0, s1 i sp)"
+  },
+  {
+    "name": "Diapositiva 38",
+    "id": "t38",
+    "url": "examples/udl-ec2/teoria/t38_crides_anidades.s",
+    "description": "Crides a funcions anidades: f1 → f2 → f3 (context: imprimeix 99)"
+  },
+  {
+    "name": "Diapositiva 39",
+    "id": "t39",
+    "url": "examples/udl-ec2/teoria/t39_recursivitat_fp.s",
+    "description": "Recursivitat i punter de marc fp/s0: factorial (context: n = 5 → imprimeix 120)"
+  },
+  {
+    "name": "Diapositiva 42",
+    "id": "t42",
+    "url": "examples/udl-ec2/teoria/t42_terminal_ansi.s",
+    "description": "Control avançat del terminal: seqüències ANSI · addi, auipc, ecall, jalr"
+  },
+  {
+    "name": "Diapositiva 43",
+    "id": "t43",
+    "url": "examples/udl-ec2/teoria/t43_colors_terminal.s",
+    "description": "Pintar caràcters amb colors al terminal · addi, auipc, ecall"
+  }
+]

@@ -63,6 +63,69 @@
     "url": "examples/udl-tests/list-lab.json",
     "description": "UdL · perifericos visuales (LED/switch/7-seg/matriz) por MMIO"
   },
+  {
+    "name": "UdL · EC2 · Sessió 1 (registres)",
+    "id": "udl-ec2-s1",
+    "architecture": "RISC-V (RV32IMFD)",
+    "url": "examples/udl-ec2/s1/list.json",
+    "description": "Sessió de pràctiques 1: introducció a CREATOR i conceptes generals de RISC-V"
+  },
+  {
+    "name": "UdL · EC2 · Sessió 2 (memòria i E/S)",
+    "id": "udl-ec2-s2",
+    "architecture": "RISC-V (RV32IMFD)",
+    "url": "examples/udl-ec2/s2/list.json",
+    "description": "Sessió de pràctiques 2: gestió de variables en memòria RAM i entrada/sortida"
+  },
+  {
+    "name": "UdL · EC2 · Sessió 3 (control de flux)",
+    "id": "udl-ec2-s3",
+    "architecture": "RISC-V (RV32IMFD)",
+    "url": "examples/udl-ec2/s3/list.json",
+    "description": "Sessió de pràctiques 3: control de flux i aritmètica de punters"
+  },
+  {
+    "name": "UdL · EC2 · Sessió 4 (subrutines i pila)",
+    "id": "udl-ec2-s4",
+    "architecture": "RISC-V (RV32IMFD)",
+    "url": "examples/udl-ec2/s4/list.json",
+    "description": "Sessió de pràctiques 4: conveni de crida i gestió de la pila"
+  },
+  {
+    "name": "UdL · EC2 · Pràctica 2 (Joc del Penjat)",
+    "id": "udl-ec2-penjat",
+    "architecture": "RISC-V (RV32IMFD)",
+    "url": "examples/udl-ec2/penjat/list.json",
+    "description": "Pràctica 2: annexos del projecte Joc del Penjat (seqüències ANSI, programa documentat)"
+  },
+  {
+    "name": "UdL · EC2 · Llibre cap. 2 (arquitectura)",
+    "id": "udl-ec2-llibre2",
+    "architecture": "RISC-V (RV32IMFD)",
+    "url": "examples/udl-ec2/llibre2/list.json",
+    "description": "Llibre «Arquitectura i programació en assemblador RISC-V», capítol 2"
+  },
+  {
+    "name": "UdL · EC2 · Llibre cap. 3 (§3.2–3.8)",
+    "id": "udl-ec2-llibre3a",
+    "architecture": "RISC-V (RV32IMFD)",
+    "url": "examples/udl-ec2/llibre3a/list.json",
+    "description": "Llibre, capítol 3: primer programa, registres, memòria, control de flux i E/S"
+  },
+  {
+    "name": "UdL · EC2 · Llibre cap. 3 (§3.9–3.13)",
+    "id": "udl-ec2-llibre3b",
+    "architecture": "RISC-V (RV32IMFD)",
+    "url": "examples/udl-ec2/llibre3b/list.json",
+    "description": "Llibre, capítol 3: subrutines, pila, bones pràctiques, problemes i Tres en Ratlla"
+  },
+  {
+    "name": "UdL · EC2 · Teoria (CREATOR-V2)",
+    "id": "udl-ec2-teoria",
+    "architecture": "RISC-V (RV32IMFD)",
+    "url": "examples/udl-ec2/teoria/list.json",
+    "description": "Diapositives de teoria CREATOR-V2: exemples executables"
+  },
 
 
   {

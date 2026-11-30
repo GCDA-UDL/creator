@@ -1,0 +1,32 @@
+[
+  {
+    "name": "Llibre §2.4",
+    "id": "l2_04",
+    "url": "examples/udl-ec2/llibre2/l2_04_memoria.s",
+    "description": "Organització de la memòria: .data, pila (sp) i la/lw/sw"
+  },
+  {
+    "name": "Llibre §2.9",
+    "id": "l2_09",
+    "url": "examples/udl-ec2/llibre2/l2_09_pseudoinstruccions.s",
+    "description": "Pseudoinstruccions: mv és add amb x0 (compareu User i Loaded)"
+  },
+  {
+    "name": "Llibre §2.10",
+    "id": "l2_10",
+    "url": "examples/udl-ec2/llibre2/l2_10_directives.s",
+    "description": "Directives de l'assemblador: .align, .word, .asciz, .space"
+  },
+  {
+    "name": "Llibre §2.11",
+    "id": "l2_11",
+    "url": "examples/udl-ec2/llibre2/l2_11_conveni_crides.s",
+    "description": "Convenció de crides: pròleg i epíleg d'una subrutina (context: a0 = 3, a1 = 4 → imprimeix 12)"
+  },
+  {
+    "name": "Llibre §2.12",
+    "id": "l2_12",
+    "url": "examples/udl-ec2/llibre2/l2_12_entrada_sortida.s",
+    "description": "Entrada i sortida: ecall 1 imprimeix un enter"
+  }
+]
