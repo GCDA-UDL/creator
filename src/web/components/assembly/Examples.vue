@@ -57,6 +57,7 @@ const example_set_options = computed(() =>
   Object.entries(available_sets.value).map(([id, set]) => ({
     text: set.name,
     value: id,
+    group: set.group, // optional section of the menu
   })),
 );
 
@@ -97,6 +98,7 @@ async function loadAvailableSets(): Promise<{ [key: string]: ExampleSet }> {
     .reduce((obj: { [key: string]: ExampleSet }, item) => {
       obj[item.id] = {
         name: item.name,
+        group: (item as { group?: string }).group,
         description: item.description,
         url: item.url,
       };
@@ -217,12 +219,15 @@ loadAvailableSets();
       :text="example_set_options.find(item => item.value === selected_set).text"
       size="sm"
     >
-      <b-dropdown-item
-        v-for="item in example_set_options"
-        @click="selected_set = item.value"
-      >
-        {{ item.text }}
-      </b-dropdown-item>
+      <template v-for="(item, i) in example_set_options" :key="item.value">
+        <template v-if="item.group && item.group !== example_set_options[i - 1]?.group">
+          <b-dropdown-divider />
+          <b-dropdown-header>{{ item.group }}</b-dropdown-header>
+        </template>
+        <b-dropdown-item @click="selected_set = item.value">
+          {{ item.text }}
+        </b-dropdown-item>
+      </template>
     </b-dropdown>
     <span
       v-if="

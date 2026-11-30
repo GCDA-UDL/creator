@@ -84,6 +84,54 @@
     "url": "examples/udl-ec2/llibre3b/list.json",
     "description": "Llibre, capítol 3: subrutines, pila, bones pràctiques, problemes i Tres en Ratlla"
   },
+  {
+    "name": "UdL · EC2 · Sessió 1 (registres)",
+    "id": "udl-ec2-s1",
+    "group": "EC2 · En revisió (professorat)",
+    "architecture": "RISC-V (RV32IMFD)",
+    "url": "examples/udl-ec2/s1/list.json",
+    "description": "Sessió de pràctiques 1: introducció a CREATOR i conceptes generals de RISC-V"
+  },
+  {
+    "name": "UdL · EC2 · Sessió 2 (memòria i E/S)",
+    "id": "udl-ec2-s2",
+    "group": "EC2 · En revisió (professorat)",
+    "architecture": "RISC-V (RV32IMFD)",
+    "url": "examples/udl-ec2/s2/list.json",
+    "description": "Sessió de pràctiques 2: gestió de variables en memòria RAM i entrada/sortida"
+  },
+  {
+    "name": "UdL · EC2 · Sessió 3 (control de flux)",
+    "id": "udl-ec2-s3",
+    "group": "EC2 · En revisió (professorat)",
+    "architecture": "RISC-V (RV32IMFD)",
+    "url": "examples/udl-ec2/s3/list.json",
+    "description": "Sessió de pràctiques 3: control de flux i aritmètica de punters"
+  },
+  {
+    "name": "UdL · EC2 · Sessió 4 (subrutines i pila)",
+    "id": "udl-ec2-s4",
+    "group": "EC2 · En revisió (professorat)",
+    "architecture": "RISC-V (RV32IMFD)",
+    "url": "examples/udl-ec2/s4/list.json",
+    "description": "Sessió de pràctiques 4: conveni de crida i gestió de la pila"
+  },
+  {
+    "name": "UdL · EC2 · Pràctica 2 (Joc del Penjat)",
+    "id": "udl-ec2-penjat",
+    "group": "EC2 · En revisió (professorat)",
+    "architecture": "RISC-V (RV32IMFD)",
+    "url": "examples/udl-ec2/penjat/list.json",
+    "description": "Pràctica 2: annexos del projecte Joc del Penjat (seqüències ANSI, programa documentat)"
+  },
+  {
+    "name": "UdL · EC2 · Teoria (CREATOR-V2)",
+    "id": "udl-ec2-teoria",
+    "group": "EC2 · En revisió (professorat)",
+    "architecture": "RISC-V (RV32IMFD)",
+    "url": "examples/udl-ec2/teoria/list.json",
+    "description": "Diapositives de teoria CREATOR-V2: exemples executables"
+  },
 
 
   {

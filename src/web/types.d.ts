@@ -58,6 +58,7 @@ type ExampleSet = {
     description: string;
     id?: string;
     name: string;
+    group?: string; // section of the examples menu
     examples?: Example[];
     url?: string;
 };
