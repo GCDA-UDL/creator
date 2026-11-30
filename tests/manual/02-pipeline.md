@@ -166,8 +166,8 @@ Latencias por defecto del modelo: **FP add = 4 (A1..A4)**, **Mul = 7 (M1..M7)**,
 > El salto usa predicción **"no tomado"** (*predict-not-taken*). Si el salto **se toma**, las
 > instrucciones ya buscadas son erróneas y se descartan → **penalización de control** (*Branch-taken
 > stalls*). La **penalización depende de la etapa donde se resuelve el salto**, según P&H COD: en **ID
-> = 1 ciclo** (versión optimizada del Cap. 4, **el valor por defecto**), en **EX = 2** (estilo
-> WinMIPS64) o en **MEM = 3** (cauce base sin optimizar). El selector **"Branch resuelto en"** del panel
+> = 1 ciclo** (versión optimizada del Cap. 4, **el valor por defecto**; WinMIPS64 también cobra 1
+> *Branch Taken Stall*), en **EX = 2** (Ripes RV5S) o en **MEM = 3** (cauce base sin optimizar). El selector **"Branch resuelto en"** del panel
 > de config permite elegir ID/EX/MEM. Con **BTB** acertado el coste de un salto ya visto tomado es 0;
 > con **delay slot** (solo MIPS) se oculta 1 ciclo. *Fuente: P&H COD-RISCV §4.8–4.9 ("Control Hazards":
 > resolver el salto antes reduce la penalización a 1 ciclo); Stallings (predicción).*
@@ -187,9 +187,9 @@ Latencias por defecto del modelo: **FP add = 4 (A1..A4)**, **Mul = 7 (M1..M7)**,
 | Arrancar | En `CREATOR/GCDA-UDL-creator`: `npx vite` → abrir `http://localhost:5210` |
 | Arquitectura | **RISC-V (RV32IMFD)** (clic en la tarjeta de selección) |
 | Cargar ejemplo | Botón **Examples** → desplegable de CONJUNTOS → grupo **"UdL · Test Pipeline (Cycles)"** → clicar el ejemplo **"Pipeline · riesgos (RAW/load-use/mul/branch)"** |
-| Ejecutar | Botón **Run** (todo) o **Step** (instrucción a instrucción) |
+| Ejecutar | Botón **Run** (todo) o **Step** (un ciclo de reloj en la vista Cycles; una instrucción en las demás) |
 | Vista a usar | Pestaña **Datapath** → botón de modo **Cycles** |
-| Avance del cauce | La vista arranca en **ciclo 1** (solo IF). **▶** avanza un ciclo de reloj (el pipeline se llena IF→ID→EX→MEM→WB en diagonal); **⏮** vuelve al ciclo 1; **Live** muestra el cronograma completo. El **Step** de CREATOR ejecuta una instrucción entera (el cauce es más fino → para ver etapa a etapa usa ▶) |
+| Avance del cauce | En la vista Cycles cada **Step** es **un ciclo de reloj**, como F7 en WinMIPS64: la siguiente instrucción se ejecuta al llegar su IF, en las paradas y burbujas solo avanza el reloj y, acabado el programa, sigue hasta el último WB (entonces aparece *Finished*). Tras un **Run** hecho en otra vista, la vista arranca en **ciclo 1**. **◀ ▶** recorren los ciclos sin ejecutar nada; **⏮** vuelve al ciclo 1; **Live** muestra el cronograma completo (con una instrucción por Step). Con más de 250 instrucciones Step vuelve a ser una instrucción. Los registros y la memoria ya muestran el resultado de toda instrucción que ha entrado en IF |
 | Config. por defecto | Forwarding **ON**; **Branch resuelto en ID (1 ciclo, P&H)** — un salto cuyo operando lo escribe la instrucción anterior espera **1** ciclo más, **2** si es un `lw` (P&H §4.8); FP add = 4; Mul = 7 (también `fmul`); Div = 24; BTB **off**; delay slot **off** |
 
 Panel **"Pipeline config"** (botón con engranaje en la barra de la vista Cycles): conmutador
@@ -268,7 +268,7 @@ por defecto / pulsar **Reset** en el panel). Ejecutar con **Run**, abrir **Datap
 | 9 | Contadores de stalls (ON) | Cycles · tarjetas de estadísticas | **WAR stalls = 0**; **WAW stalls = 0**; **RAW stalls ≥ 1** (al menos la del load-use); **Structural = 0** (un solo `mul`, sin segundo `div`) | WAR=0 y WAW=0 por emisión en orden de un solo flujo; RAW del load-use es inevitable (H&P §3.1, P&H §4.7) |
 | 10 | CPI > 1 | Cycles · tarjeta **CPI** (resaltada) | CPI **> 1** *(valor exacto: verificar en la herramienta)* | Burbujas de load-use + espera del `mul` + penalización de salto añaden ciclos sin instrucciones → CPI>1 (P&H §4.5) |
 | 11 | Totales coherentes | Cycles · tarjetas **Cycles**, **Instructions**, **Distinct instr. executed** (direcciones distintas ejecutadas, no el tamaño del programa) | `Cycles ≈ Instructions + 4 (vaciado) + Σ(burbujas)` *(verificar valores exactos)*; `CPI = Cycles/Instructions` exacto | Definición de CPI; +4 por las 4 etapas posteriores a IF de la última instrucción |
-| 12 | Cursor de ciclo (ventana pipeline) | Cycles · controles **◀ ▶ Live** + fila de cajas IF/ID/EX/MEM/WB | Al avanzar ▶, cada caja muestra qué instrucción está en cada etapa en ese ciclo; en una burbuja la caja **EX/ID** marca *· stall* | Visualiza el solapamiento real ciclo a ciclo; coherente con la rejilla |
+| 12 | Cursor de ciclo (ventana pipeline) | Cycles · **Step** o **◀ ▶ Live** + fila de cajas IF/ID/EX/MEM/WB | Al avanzar, cada caja muestra qué instrucción está en cada etapa en ese ciclo; en una burbuja la caja **EX/ID** marca *· stall* | Visualiza el solapamiento real ciclo a ciclo; coherente con la rejilla |
 
 > Lectura de la rejilla: cada **fila** es una instrucción ejecutada (etiqueta = el asm), cada
 > **columna** es un ciclo. Las celdas azules ("stall") llevan el tipo **RAW / WAW / WAR / Str / Sys**;
@@ -317,7 +317,7 @@ Marque cada casilla y anote si coincide con la teoría.
 - [ ] **(P9)** **WAR = 0** y **WAW = 0** (emisión en orden); **Structural = 0** (un solo mul). — ¿Coincide? Sí / No — Notas: ____
 - [ ] **(P10)** **CPI > 1**. — ¿Coincide? Sí / No — Notas: ____
 - [ ] **(P11)** `CPI = Cycles / Instructions` exacto y totales coherentes. — ¿Coincide? Sí / No — Notas: ____
-- [ ] **(P12)** La vista arranca en **ciclo 1** (solo IF de la 1ª instrucción); **▶** avanza un ciclo y el pipeline se llena en diagonal; **⏮** rebobina a 1; **Live** muestra todo. La ventana de cajas refleja el ocupante de cada etapa por ciclo. — ¿Coincide? Sí / No — Notas: ____
+- [ ] **(P12)** Cada **Step** avanza exactamente un ciclo (burbujas y vaciado incluidos) y el pipeline se llena en diagonal; tras un Run la vista arranca en **ciclo 1**; **⏮** rebobina a 1; **Live** muestra todo. La ventana de cajas refleja el ocupante de cada etapa por ciclo. — ¿Coincide? Sí / No — Notas: ____
 - [ ] **(V1)** Con **"No forwarding"** aparecen burbujas RAW en la cadena ALU; suben RAW/Cycles/CPI. — ¿Coincide? Sí / No — Notas: ____
 - [ ] **(V2)** Al reactivar forwarding desaparecen las burbujas de la cadena (queda la del load-use). — ¿Coincide? Sí / No — Notas: ____
 - [ ] **(V3)** Subir la latencia del multiplicador alarga M1..Mn y aumenta las burbujas del dependiente. — ¿Coincide? Sí / No — Notas: ____

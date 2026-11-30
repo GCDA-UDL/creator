@@ -109,6 +109,17 @@ describe("label tables", () => {
     });
 });
 
+describe("branch stage options", () => {
+    // winmips64.exe, three programs (beq, loop with bnez, j): 1 branch-taken stall per taken branch
+    it("WinMIPS64 is named with its one-cycle penalty (ID), not with EX", () => {
+        for (const lang of UI_LANGS) {
+            expect(LABELS[lang].cyclesBranchID).toContain("WinMIPS64");
+            expect(LABELS[lang].cyclesBranchEX).not.toContain("WinMIPS64");
+            expect(LABELS[lang].cyclesBranchEX).toContain("Ripes");
+        }
+    });
+});
+
 describe("Schematic", () => {
     it("English: branch badge, phase stepper, address and datum", async () => {
         saveUiLang("en");

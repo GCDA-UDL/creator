@@ -581,3 +581,29 @@ describe("buildPipeInstr — execution unit and MIPS accumulator (audit P3, P4)"
         expect(s.rows[1].cells.find(c => c.stalled)?.waitFor).toBe("LO");
     });
 });
+
+describe("schedulePipeline — fetch cycle of the next instruction", () => {
+    it("an empty pipeline fetches in cycle 1", () => {
+        expect(schedulePipeline([], cfg()).nextIf).toBe(1);
+    });
+
+    it("without hazards it is the cycle after the last fetch", () => {
+        const s = schedulePipeline([I({ writes: ["x1"] }), I({ writes: ["x2"] })], cfg());
+        expect(s.nextIf).toBe(3);
+    });
+
+    it("a stalled instruction delays it", () => {
+        const s = schedulePipeline(
+            [I({ writes: ["x1"], isLoad: true, mnemonic: "lw" }), I({ reads: ["x1"], writes: ["x2"] })],
+            cfg(),
+        );
+        expect(s.rows[1].firstCycle).toBe(2);
+        expect(s.nextIf).toBe(4); // one load-use bubble
+    });
+
+    it("a taken branch delays it by its penalty", () => {
+        const beq = () => I({ isBranch: true, branchTaken: true, mnemonic: "beq" });
+        expect(schedulePipeline([beq()], cfg({ branchStage: "ID" })).nextIf).toBe(3);
+        expect(schedulePipeline([beq()], cfg({ branchStage: "EX" })).nextIf).toBe(4);
+    });
+});
