@@ -1,0 +1,68 @@
+[
+  {
+    "name": "S2 · Exemple 1",
+    "id": "s2e1",
+    "url": "examples/udl-ec2/s2/s2_ex1_dades.s",
+    "description": "Declaració i organització de dades a memòria (només .data: mireu Memory)"
+  },
+  {
+    "name": "S2 · Exemple 2",
+    "id": "s2e2",
+    "url": "examples/udl-ec2/s2/s2_ex2.s",
+    "description": "Càrrega i emmagatzematge de dades amb desplaçament (lw/sw)"
+  },
+  {
+    "name": "S2 · Exemple 3",
+    "id": "s2e3",
+    "url": "examples/udl-ec2/s2/s2_ex3.s",
+    "description": "Càrrega de bytes amb signe i sense signe (lb/lbu)"
+  },
+  {
+    "name": "S2 · Exemple 4",
+    "id": "s2e4",
+    "url": "examples/udl-ec2/s2/s2_ex4.s",
+    "description": "Accés i modificació d'elements de vectors"
+  },
+  {
+    "name": "S2 · Exemple 5",
+    "id": "s2e5",
+    "url": "examples/udl-ec2/s2/s2_ex5.s",
+    "description": "Impressió d'un missatge per consola (ecall 4)"
+  },
+  {
+    "name": "S2 · Exemple 6",
+    "id": "s2e6",
+    "url": "examples/udl-ec2/s2/s2_ex6.s",
+    "description": "Lectura i escriptura d'un nombre enter (ecall 5 i 1) [teclat]"
+  },
+  {
+    "name": "S2 · Exemple 7",
+    "id": "s2e7",
+    "url": "examples/udl-ec2/s2/s2_ex7.s",
+    "description": "Lectura i escriptura de caràcters (ecall 12 i 11) [teclat]"
+  },
+  {
+    "name": "S2 · Exercici 2 (dades)",
+    "id": "s2x2",
+    "url": "examples/udl-ec2/s2/s2_exercici2_dades.s",
+    "description": "Dades de partida de l'exercici: accés i modificació de vectors"
+  },
+  {
+    "name": "S2 · Solució Exercici 1",
+    "id": "s2x1sol",
+    "url": "examples/udl-ec2/s2/s2_sol_exercici1.s",
+    "description": "Organització i alineació de dades (només .data)"
+  },
+  {
+    "name": "S2 · Solució Exercici 2",
+    "id": "s2x2sol",
+    "url": "examples/udl-ec2/s2/s2_sol_exercici2.s",
+    "description": "Accés i modificació de vectors"
+  },
+  {
+    "name": "S2 · Solució Exercici 3",
+    "id": "s2x3sol",
+    "url": "examples/udl-ec2/s2/s2_sol_exercici3.s",
+    "description": "Lectura, processament i escriptura de dades per consola [teclat]"
+  }
+]

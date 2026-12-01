@@ -62,6 +62,7 @@ be changed in **Display** (Schematic) or **Pipeline config** (Cycles).
 | `src/web/components/simulator/DatapathSchematic.vue`, `CyclesView.vue` | the two views |
 | `src/web/components/simulator/datapath/` | the drawings as data, and [how to write one](../src/web/components/simulator/datapath/README.md) |
 | `examples/udl-tests/` | example programs of the modules |
+| `examples/udl-ec2/` | the EC2 course programs (book, sessions 1–4, Penjat, theory slides) as example sets; see its [README](../examples/udl-ec2/README.md) |
 | `tests/unit`, `tests/e2e`, `tests/manual` | unit tests, browser tests, validation plan for instructors |
 
 ## Relation to the upstream code

@@ -1,0 +1,38 @@
+[
+  {
+    "name": "S1 · Exemple 1",
+    "id": "s1e1",
+    "url": "examples/udl-ec2/s1/s1_ex1.s",
+    "description": "Estructura d'un programa: .data, .text, la/lw/sw i sortida amb ecall 10"
+  },
+  {
+    "name": "S1 · Exemple 2",
+    "id": "s1e2",
+    "url": "examples/udl-ec2/s1/s1_ex2.s",
+    "description": "Càrrega i desat d'una variable pas a pas (la, lw, sw) — vegeu el camí de dades"
+  },
+  {
+    "name": "S1 · Exemple 3",
+    "id": "s1e3",
+    "url": "examples/udl-ec2/s1/s1_ex3.s",
+    "description": "Aritmètica amb registres i immediats · add, addi, ecall, sub"
+  },
+  {
+    "name": "S1 · Exemple 4",
+    "id": "s1e4",
+    "url": "examples/udl-ec2/s1/s1_ex4.s",
+    "description": "Operacions lògiques bit a bit · addi, and, andi, ecall, or, ori, xor, xori"
+  },
+  {
+    "name": "S1 · Exercici 2",
+    "id": "s1x2",
+    "url": "examples/udl-ec2/s1/s1_exercici2.s",
+    "description": "Execució pas a pas de l'Exemple 4 (fragment; context t0 = 12, t1 = 10 afegit)"
+  },
+  {
+    "name": "S1 · Solució Exercici 1",
+    "id": "s1x1sol",
+    "url": "examples/udl-ec2/s1/s1_sol_exercici1.s",
+    "description": "Programació d'operacions amb registres i immediats"
+  }
+]

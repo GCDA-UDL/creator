@@ -1,0 +1,104 @@
+[
+  {
+    "name": "Llibre §3.9 (a)",
+    "id": "l3_09a",
+    "url": "examples/udl-ec2/llibre3b/l3_09a_subrutines.s",
+    "description": "Subrutines · add, addi, ecall, jal, jalr"
+  },
+  {
+    "name": "Llibre §3.9 (b)",
+    "id": "l3_09b",
+    "url": "examples/udl-ec2/llibre3b/l3_09b_subrutines.s",
+    "description": "Subrutines · addi, bge, ecall, jal, jalr"
+  },
+  {
+    "name": "Llibre §3.9 (c)",
+    "id": "l3_09c",
+    "url": "examples/udl-ec2/llibre3b/l3_09c_subrutines.s",
+    "description": "Subrutines · addi, beq, blt, ecall, jal, jalr, mul"
+  },
+  {
+    "name": "Llibre §3.9 (d)",
+    "id": "l3_09d",
+    "url": "examples/udl-ec2/llibre3b/l3_09d_subrutines.s",
+    "description": "Subrutines · addi, blt, ecall, jal, jalr, lw, mul, sw"
+  },
+  {
+    "name": "Llibre §3.10 (a)",
+    "id": "l3_10a",
+    "url": "examples/udl-ec2/llibre3b/l3_10a_pila.s",
+    "description": "Gestió de la pila: desar i restaurar ra i s0 — errata del llibre corregida"
+  },
+  {
+    "name": "Llibre §3.10 (b)",
+    "id": "l3_10b",
+    "url": "examples/udl-ec2/llibre3b/l3_10b_pila.s",
+    "description": "Gestió de la pila · addi, ecall, jal, jalr, lui, lw, sw"
+  },
+  {
+    "name": "Llibre §3.10 (c)",
+    "id": "l3_10c",
+    "url": "examples/udl-ec2/llibre3b/l3_10c_pila.s",
+    "description": "Gestió de la pila · addi, ecall, jal, jalr, lw, sw"
+  },
+  {
+    "name": "Llibre §3.10 (d)",
+    "id": "l3_10d",
+    "url": "examples/udl-ec2/llibre3b/l3_10d_pila.s",
+    "description": "Gestió de la pila · add, addi, blt, ecall, jal, jalr, lw, sw"
+  },
+  {
+    "name": "Llibre §3.10 · forat negre",
+    "id": "l3_10_forat",
+    "url": "examples/udl-ec2/llibre3b/l3_10_forat_negre.s",
+    "description": "Recursió infinita: NOMÉS Step (no premeu Run); la pila baixa 16 bytes a cada crida (Memory › STACK)"
+  },
+  {
+    "name": "Llibre §3.11",
+    "id": "l3_11",
+    "url": "examples/udl-ec2/llibre3b/l3_11_bones_practiques.s",
+    "description": "Bones pràctiques: programa complet documentat"
+  },
+  {
+    "name": "Llibre §3.12 · Problema 1",
+    "id": "l3_12_p1",
+    "url": "examples/udl-ec2/llibre3b/l3_12_problema1.s",
+    "description": "Problema introductori 1 · addi, auipc, ecall, lw, slli, sw"
+  },
+  {
+    "name": "Llibre §3.12 · Problema 2",
+    "id": "l3_12_p2",
+    "url": "examples/udl-ec2/llibre3b/l3_12_problema2.s",
+    "description": "Problema introductori 2 · add, addi, auipc, beq, bge, ecall, lw, slli"
+  },
+  {
+    "name": "Llibre §3.12 · Problema 3",
+    "id": "l3_12_p3",
+    "url": "examples/udl-ec2/llibre3b/l3_12_problema3.s",
+    "description": "Problema introductori 3 · add, addi, auipc, beq, ecall, lbu, sb"
+  },
+  {
+    "name": "Llibre §3.12 · Problema 4",
+    "id": "l3_12_p4",
+    "url": "examples/udl-ec2/llibre3b/l3_12_problema4.s",
+    "description": "Problema introductori 4 · addi, auipc, ecall [teclat]"
+  },
+  {
+    "name": "Llibre §3.12 · Problema 5",
+    "id": "l3_12_p5",
+    "url": "examples/udl-ec2/llibre3b/l3_12_problema5.s",
+    "description": "Problema introductori 5 · add, addi, ecall, jal, jalr, lw, mul, sw"
+  },
+  {
+    "name": "Llibre §3.12 · Problema 6",
+    "id": "l3_12_p6",
+    "url": "examples/udl-ec2/llibre3b/l3_12_problema6.s",
+    "description": "Problema introductori 6 · addi, auipc, beq, ecall, jal, jalr, lbu [teclat]"
+  },
+  {
+    "name": "Llibre §3.13 · Tres en Ratlla",
+    "id": "l3_13",
+    "url": "examples/udl-ec2/llibre3b/l3_13_tres_en_ratlla.s",
+    "description": "Cas pràctic complet: els quatre blocs del llibre units (294 línies); partida per teclat"
+  }
+]
